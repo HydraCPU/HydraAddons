@@ -1,0 +1,20 @@
+{
+	"required": true,
+	"package": "com.hydraaddons.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"BossHealthOverlayAccessor",
+		"GlDeviceMixin",
+		"GlSurfaceMixin",
+		"HudMixin",
+		"KeyboardHandlerMixin",
+		"LevelExtractorMixin",
+		"MinecraftMixin",
+		"MouseHandlerMixin",
+		"VulkanDeviceMixin",
+		"VulkanGpuSurfaceMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

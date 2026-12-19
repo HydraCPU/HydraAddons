@@ -34,11 +34,52 @@ dependencies {
 	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
 	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 	implementation "net.fabricmc:fabric-language-kotlin:${project.fabric_language_kotlin_version}"
+
+	testImplementation "org.junit.jupiter:junit-jupiter:5.11.4"
+	testRuntimeOnly "org.junit.platform:junit-platform-launcher"
+}
+
+test {
+	useJUnitPlatform()
+}
+
+def cmakeExecutable = System.getenv("CMAKE_EXE") ?: (file("C:/Program Files/CMake/bin/cmake.exe").exists() ? "C:/Program Files/CMake/bin/cmake.exe" : "cmake")
+def vulkanSdkDir = (System.getenv("VULKAN_SDK") ?: (new File("C:/VulkanSDK").listFiles()?.findAll { it.isDirectory() }?.sort { it.name }?.last()?.absolutePath ?: "")).replace("\\", "/")
+def javaHomeDir = (System.getenv("JAVA_HOME") ?: System.getProperty("java.home")).replace("\\", "/")
+def nativeBuildDir = file("$buildDir/native-build")
+
+tasks.register("configureNative", Exec) {
+	workingDir file("native")
+	commandLine(
+		cmakeExecutable,
+		"-S", file("native").absolutePath,
+		"-B", nativeBuildDir.absolutePath,
+		"-G", "Visual Studio 17 2022",
+		"-A", "x64",
+		"-DVULKAN_SDK=$vulkanSdkDir",
+		"-DJAVA_HOME=$javaHomeDir"
+	)
+}
+
+tasks.register("buildNative", Exec) {
+	dependsOn "configureNative"
+	commandLine(
+		cmakeExecutable,
+		"--build", nativeBuildDir.absolutePath,
+		"--config", "Release",
+		"--target", "hydraaddons_native"
+	)
 }
 
 processResources {
+	dependsOn "buildNative"
 	def version = project.version
 	inputs.property "version", version
+
+	from("${nativeBuildDir}/bin") {
+		include "hydraaddons_native.dll"
+		into "assets/hydraaddons/native"
+	}
 
 	filesMatching("fabric.mod.json") {
 		expand "version": version

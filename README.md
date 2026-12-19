@@ -1,36 +1,40 @@
 # HydraAddons
 
-Мод для Minecraft **26.2** на Fabric, написанный на Kotlin.
+Мод для Minecraft **26.2** (Fabric, Kotlin) с игровым меню на C++ (Dear ImGui 1.92 + Vulkan, JNI).
 
-## Состояние проекта
+## Возможности
 
-Это начальная заготовка. Мод собирается, но пока не добавляет игровой функционал.
-При запуске он только пишет сообщение `HydraAddons initialized` в лог.
+- Меню открывается клавишей **Right Shift** в мире.
+- Слева — категории с иконками, в центре — карточки модулей, справа — выезжающая панель настроек.
+- **ЛКМ** по карточке или переключателю включает и выключает модуль. **ПКМ** по карточке открывает настройки.
+- Настройки и состояния модулей сохраняются в `config/hydraaddons.json`.
+
+### Модуль Slayer Focus
+
+Hide nearby entities while your Slayer boss is alive.
+
+Настройки:
+
+- **Hide Mobs** — скрывать остальных мобов.
+- **Hide Players** — скрывать других игроков.
+- **Hide Armor Stands** — скрывать посторонние стойки и надписи.
+- **Keep Party Visible** — оставлять видимыми участников пати.
+- **Keep Minibosses Visible** — оставлять видимыми мини-боссов.
+
+Босс считается живым, если в скорборде есть строка с его таймером («Boss: …») при активном Slayer-квесте или в боссбаре показано имя slayer-босса. Сам босс не скрывается.
 
 ## Требования
 
 - Minecraft 26.2 (Java Edition)
 - Java 25
-- Fabric Loader 0.20.1 или новее
-- Fabric API для 26.2 (`0.161.0+26.2`)
-- Fabric Language Kotlin (`1.14.4+kotlin.2.5.0`) — нужен для работы мода
-  и будет установлен автоматически, если вы ставите мод через лаунчер с поддержкой зависимостей
+- Fabric Loader 0.20.1+, Fabric API `0.161.0+26.2`, Fabric Language Kotlin `1.14.4+kotlin.2.5.0`
+- Для сборки: MSVC Build Tools, CMake, Vulkan SDK
 
 ## Установка
 
-1. Установите Fabric Loader для Minecraft 26.2.
-2. Поместите в папку `mods` файлы:
-   - `hydraaddons-1.0.0.jar`
-   - Fabric API для 26.2
-   - Fabric Language Kotlin
-3. Запустите игру.
-
-Готовый файл мода лежит в `build/libs/hydraaddons-1.0.0.jar` после сборки
-(в релизах GitHub — во вложениях).
+Поместите в папку `mods` файл `hydraaddons-1.0.1-beta.jar`, Fabric API и Fabric Language Kotlin.
 
 ## Сборка из исходников
-
-Нужна Java 25. Gradle устанавливать не нужно, используется wrapper.
 
 ```bash
 ./gradlew build
@@ -42,11 +46,12 @@
 gradlew.bat build
 ```
 
-Готовый jar появится в `build/libs/`.
+Gradle сам собирает нативную библиотеку через CMake и упаковывает её в jar. Готовый файл — `build/libs/hydraaddons-1.0.1-beta.jar`.
 
-Запуск тестового клиента с модом:
+Тесты и тестовый клиент:
 
 ```bash
+./gradlew test
 ./gradlew runClient
 ```
 
@@ -57,17 +62,20 @@ gradlew.bat build
 | Minecraft | 26.2 |
 | Fabric Loader | 0.20.1 |
 | Fabric API | 0.161.0+26.2 |
-| Fabric Language Kotlin | 1.14.4+kotlin.2.5.0 |
 | Kotlin | 2.5.0 |
-| Fabric Loom | 1.17.20 |
-| Gradle | 9.5.1 |
 | Java | 25 |
+| Dear ImGui | 1.92.9b |
+| Vulkan | 1.4 SDK |
+| Gradle | 9.5.1 |
 
 ## Структура
 
 ```
-src/main/kotlin/com/hydraaddons/HydraAddons.kt   — точка входа мода
-src/main/resources/fabric.mod.json               — описание мода
+src/main/kotlin/         логика модулей, схемы настроек, конфиг
+src/client/kotlin/       GUI-контроллер, сервис Slayer Focus, JNI-мост
+src/client/java/         миксины (Vulkan/OpenGL, ввод, скрытие сущностей)
+native/src/              C++ рендерер ImGui + Vulkan/OpenGL и JNI-мост
+native/third_party/      Dear ImGui 1.92.9b, nlohmann/json
 ```
 
 ## Лицензия
