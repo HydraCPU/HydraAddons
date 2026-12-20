@@ -29,6 +29,10 @@ Hide nearby entities while your Slayer boss is alive.
 
 Босс считается живым, если в скорборде есть строка с его таймером («Boss: …») при активном Slayer-квесте или в боссбаре показано имя slayer-босса. Сам босс не скрывается.
 
+### Visuals → Hide Armor
+
+Скрывает броню на игроках. **Target → Self** — только на вашем персонаже, **All** — на всех игроках. Кастомные головы и skull, выпавшая броня и броня мобов не скрываются.
+
 ### AutoClicker
 
 Включается в разделе **Combat**. В режиме **Hold** первый удар остаётся ручным, а повторы начинаются после случайной задержки из диапазона **Hold delay** (по умолчанию 100–150 мс). В режиме **Toggle** повторы запускаются и останавливаются клавишей **Toggle key** (по умолчанию **J**). Для запуска повторов и включения модуля используйте разные клавиши.
@@ -49,7 +53,7 @@ Hide nearby entities while your Slayer boss is alive.
 
 ## Установка
 
-Поместите в папку `mods` файл `hydraaddons-1.0.3-beta.jar`, Fabric API и Fabric Language Kotlin.
+Поместите в папку `mods` файл `hydraaddons-1.0.4-beta.jar`, Fabric API и Fabric Language Kotlin.
 
 ## Сборка из исходников
 
@@ -63,7 +67,7 @@ Hide nearby entities while your Slayer boss is alive.
 gradlew.bat build
 ```
 
-Gradle собирает нативную библиотеку текущей платформы через CMake и упаковывает её в `build/libs/hydraaddons-1.0.3-beta.jar`. На Linux это `libhydraaddons_native.so`, на Windows — `hydraaddons_native.dll`.
+Gradle собирает нативную библиотеку текущей платформы через CMake и упаковывает её в `build/libs/hydraaddons-1.0.4-beta.jar`. На Linux это `libhydraaddons_native.so`, на Windows — `hydraaddons_native.dll`.
 
 Чтобы собрать JAR для обеих систем, передайте путь к библиотеке второй платформы из той же версии исходников. Например, на Linux используйте `./gradlew build -PextraNative=/path/to/hydraaddons_native.dll`.
 

@@ -4,11 +4,13 @@ import com.hydraaddons.combat.AutoClickerModule
 import com.hydraaddons.combat.AutoSprintModule
 import com.hydraaddons.slayer.SlayerFocusModule
 import com.hydraaddons.slayer.SlayerVisibility
+import com.hydraaddons.visuals.HideArmorModule
 
 object ModuleRegistry {
 	val modules: List<Module> = listOf(
 		AutoClickerModule.build(),
 		AutoSprintModule.build(),
+		HideArmorModule.build(),
 		SlayerFocusModule.build(),
 		SlayerVisibility.build(),
 	)
