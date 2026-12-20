@@ -52,7 +52,7 @@ void drawSidebar(MenuFrame& frame) {
 	drawCenteredText(frame.drawList, frame.semibold, std::round(14.0f * frame.scale),
 					 ImVec2(frame.winMin.x + 38.0f * frame.scale, frame.headerCenter), frame.textWhite, "HydraAddons");
 	frame.drawList->AddText(frame.regular, 8.5f * frame.scale,
-							ImVec2(frame.winMin.x + 20.0f * frame.scale, frame.subBase - 6.8f * frame.scale),
+							ImVec2(frame.winMin.x + 16.0f * frame.scale, frame.subBase - 6.8f * frame.scale),
 							frame.textDim, "MOD MENU");
 	frame.drawList->AddLine(ImVec2(frame.winMin.x + 16.0f * frame.scale, frame.dividerY),
 							ImVec2(frame.winMin.x + frame.sidebarWidth - 16.0f * frame.scale, frame.dividerY),

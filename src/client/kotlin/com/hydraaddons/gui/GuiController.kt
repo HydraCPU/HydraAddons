@@ -1,6 +1,7 @@
 package com.hydraaddons.gui
 
 import com.hydraaddons.combat.AutoClickerService
+import com.hydraaddons.combat.AutoSprintService
 import com.hydraaddons.config.ConfigManager
 import com.hydraaddons.config.PendingSave
 import com.hydraaddons.module.ModuleHotkeys
@@ -97,6 +98,7 @@ object GuiController {
 			if (value) {
 				hotkeys.reset()
 				AutoClickerService.stop()
+				AutoSprintService.stop()
 				KeyMapping.releaseAll()
 				mc.mouseHandler.releaseMouse()
 			} else if (isFocused(mc.window) && !isBlocked(mc)) {

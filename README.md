@@ -35,6 +35,10 @@ Hide nearby entities while your Slayer boss is alive.
 
 Обе границы **CPS** (1–20, по умолчанию 10–14) и **Hold delay** (0–2000 мс) настраиваются отдельно. **Gaussian timing** чаще выбирает значения около середины диапазона CPS. **Terminator only** ограничивает повторы предметом Terminator. При открытии меню повторы останавливаются.
 
+### AutoSprint
+
+Удерживает спринт в мире, пока модуль включён. При открытии меню или экрана, потере фокуса и выключении модуля клавиша спринта отпускается. Настроек нет.
+
 ## Требования
 
 - Minecraft 26.2 (Java Edition)
@@ -45,7 +49,7 @@ Hide nearby entities while your Slayer boss is alive.
 
 ## Установка
 
-Поместите в папку `mods` файл `hydraaddons-1.0.2-beta.jar`, Fabric API и Fabric Language Kotlin.
+Поместите в папку `mods` файл `hydraaddons-1.0.3-beta.jar`, Fabric API и Fabric Language Kotlin.
 
 ## Сборка из исходников
 
@@ -59,7 +63,7 @@ Hide nearby entities while your Slayer boss is alive.
 gradlew.bat build
 ```
 
-Gradle собирает нативную библиотеку текущей платформы через CMake и упаковывает её в `build/libs/hydraaddons-1.0.2-beta.jar`. На Linux это `libhydraaddons_native.so`, на Windows — `hydraaddons_native.dll`.
+Gradle собирает нативную библиотеку текущей платформы через CMake и упаковывает её в `build/libs/hydraaddons-1.0.3-beta.jar`. На Linux это `libhydraaddons_native.so`, на Windows — `hydraaddons_native.dll`.
 
 Чтобы собрать JAR для обеих систем, передайте путь к библиотеке второй платформы из той же версии исходников. Например, на Linux используйте `./gradlew build -PextraNative=/path/to/hydraaddons_native.dll`.
 

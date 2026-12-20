@@ -1,11 +1,17 @@
 package com.hydraaddons.module
 
 import com.hydraaddons.combat.AutoClickerModule
+import com.hydraaddons.combat.AutoSprintModule
 import com.hydraaddons.slayer.SlayerFocusModule
 import com.hydraaddons.slayer.SlayerVisibility
 
 object ModuleRegistry {
-	val modules: List<Module> = listOf(AutoClickerModule.build(), SlayerFocusModule.build(), SlayerVisibility.build())
+	val modules: List<Module> = listOf(
+		AutoClickerModule.build(),
+		AutoSprintModule.build(),
+		SlayerFocusModule.build(),
+		SlayerVisibility.build(),
+	)
 	private val states: Map<String, ModuleState> = modules.associate { it.id to ModuleState(it) }
 
 	@Volatile
