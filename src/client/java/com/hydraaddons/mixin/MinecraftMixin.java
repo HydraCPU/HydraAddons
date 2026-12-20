@@ -3,7 +3,7 @@ package com.hydraaddons.mixin;
 import com.hydraaddons.combat.AutoClickerService;
 import com.hydraaddons.gui.GuiController;
 import com.hydraaddons.gui.UiErrors;
-import com.hydraaddons.slayer.SlayerFocusService;
+import com.hydraaddons.slayer.SlayerTracker;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
@@ -32,10 +32,14 @@ public class MinecraftMixin {
 		Minecraft mc = (Minecraft) (Object) this;
 		AutoClickerService.INSTANCE.tick(mc);
 		GuiController.INSTANCE.tick();
+	}
+
+	@Inject(method = "tick", at = @At("TAIL"))
+	private void hydraaddons_slayerTick(CallbackInfo callback) {
 		try {
-			SlayerFocusService.INSTANCE.tick(mc);
+			SlayerTracker.INSTANCE.tick((Minecraft) (Object) this);
 		} catch (RuntimeException | LinkageError error) {
-			UiErrors.report("tick", error);
+			UiErrors.report("slayer tick", error);
 		}
 	}
 

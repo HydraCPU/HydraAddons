@@ -2,7 +2,6 @@ package com.hydraaddons.slayer
 
 object SlayerNames {
 	private val COLOR_CODE = Regex("§.")
-	private val NAME_SEPARATOR = Regex("[^A-Za-z0-9_]+")
 
 	private val SLAYER_BOSS_NAMES = listOf(
 		"revenant horror",
@@ -47,41 +46,29 @@ object SlayerNames {
 
 	fun stripFormatting(text: String): String = COLOR_CODE.replace(text, "").trim()
 
-	fun isSlayerBossName(text: String): Boolean {
+	private val mechanics = listOf(
+		"sven pup", "sven's pup", "yang glyph", "nukekubi", "quazii", "typhoeus",
+		"inferno apex", "blood ichor", "twinclaws", "clotgoyle",
+		"hitshield", "hits shield", "seraph's eye", "hellion",
+	)
+
+	private fun matches(text: String, names: List<String>): String? {
 		val clean = stripFormatting(text).lowercase()
-		return SLAYER_BOSS_NAMES.any { clean.contains(it) }
-	}
-
-	fun isMiniboss(customName: String?): Boolean {
-		if (customName.isNullOrBlank()) return false
-		val clean = stripFormatting(customName).lowercase()
-		return MINIBOSS_NAMES.any { clean == it || clean.contains(it) }
-	}
-
-	fun extractPartyMembers(sidebarLines: List<String>, knownPlayerNames: Collection<String>): Set<String> {
-		val result = linkedSetOf<String>()
-		var inPartyBlock = false
-		for (rawLine in sidebarLines) {
-			val line = stripFormatting(rawLine)
-			val lower = line.lowercase()
-			if (lower.startsWith("party")) {
-				collectNames(line, knownPlayerNames, result)
-				inPartyBlock = true
-				continue
-			}
-			if (!inPartyBlock) continue
-			val before = result.size
-			collectNames(line, knownPlayerNames, result)
-			if (result.size == before) inPartyBlock = false
+		return names.firstOrNull { name ->
+			val start = clean.indexOf(name)
+			val end = start + name.length
+			start >= 0 && clean.getOrNull(start - 1)?.isLetterOrDigit() != true &&
+				clean.getOrNull(end)?.isLetterOrDigit() != true
 		}
-		return result
 	}
 
-	private fun collectNames(line: String, known: Collection<String>, out: MutableSet<String>) {
-		val tokens = line.split(NAME_SEPARATOR).filter { it.isNotEmpty() }
-		for (token in tokens) {
-			val match = known.firstOrNull { it.equals(token, ignoreCase = true) }
-			if (match != null) out.add(match)
-		}
+	fun boss(text: String): String? = matches(text, SLAYER_BOSS_NAMES)
+
+	fun role(name: String): SlayerRole = when {
+		name.isBlank() -> SlayerRole.OTHER
+		boss(name) != null -> SlayerRole.BOSS
+		matches(name, mechanics) != null -> SlayerRole.MECHANIC
+		matches(name, MINIBOSS_NAMES) != null -> SlayerRole.MINIBOSS
+		else -> SlayerRole.OTHER
 	}
 }

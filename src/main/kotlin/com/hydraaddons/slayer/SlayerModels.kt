@@ -7,11 +7,15 @@ enum class EntityKind {
 	OTHER,
 }
 
-data class EntityInfo(
-	val kind: EntityKind,
-	val customName: String?,
-	val isPartyMember: Boolean,
-	val isMiniboss: Boolean,
+enum class SlayerRole {
+	OTHER, BOSS, MINIBOSS, MECHANIC,
+}
+
+data class SlayerTarget(
+	val role: SlayerRole,
+	val bossName: String?,
+	val owner: String?,
+	val standCount: Int,
 )
 
 data class SlayerFocusSettings(

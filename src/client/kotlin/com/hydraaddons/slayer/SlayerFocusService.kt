@@ -1,59 +1,86 @@
 package com.hydraaddons.slayer
 
-import com.hydraaddons.mixin.BossHealthOverlayAccessor
 import com.hydraaddons.module.ModuleRegistry
-import net.minecraft.client.Minecraft
+import com.hydraaddons.module.ModuleState
+import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.player.AbstractClientPlayer
 import net.minecraft.client.player.LocalPlayer
 import net.minecraft.world.entity.Entity
+import net.minecraft.world.entity.EquipmentSlot
 import net.minecraft.world.entity.Mob
 import net.minecraft.world.entity.decoration.ArmorStand
-import net.minecraft.world.scores.DisplaySlot
+import org.slf4j.LoggerFactory
+import java.util.UUID
 
 object SlayerFocusService {
-	@Volatile private var snapshot: SlayerSnapshot? = null
+	private val state = requireNotNull(ModuleRegistry.state(SlayerFocusModule.ID))
+	private val slots = EquipmentSlot.values()
 
-	fun tick(mc: Minecraft) {
-		snapshot = null
-		val state = ModuleRegistry.state(SlayerFocusModule.ID) ?: return
-		if (!state.enabled || mc.player == null) return
-		val level = mc.level ?: return
-		val scoreboard = mc.connection?.scoreboard() ?: return
-		val objective = scoreboard.getDisplayObjective(DisplaySlot.SIDEBAR)
-		val sidebar = if (objective == null) emptyList() else scoreboard.listPlayerScores(objective)
-			.sortedByDescending { it.value() }
-			.map { it.display()?.string ?: it.owner() }
-		val overlay = mc.gui.hud.bossOverlay as? BossHealthOverlayAccessor
-		val bars = overlay?.hydraaddons_getEvents()?.values?.map { it.name.string }.orEmpty()
-		snapshot = SlayerSnapshot.create(settingsOf(state), sidebar, bars) {
-			level.players().map { it.scoreboardName }
+	private val party = SlayerParty()
+	private val fight = SlayerFight()
+	private val logger = LoggerFactory.getLogger("hydraaddons")
+	private var lastStatus = ""
+
+	private fun now() = System.nanoTime() / 1_000_000L
+
+	fun receive(message: String) {
+		party.receive(message)
+		fight.receive(message, now())
+		if (fight.announced(now()) != null && message.contains("SLAYER BOSS!")) lastStatus = ""
+	}
+
+	fun clear() {
+		fight.clear()
+		lastStatus = ""
+	}
+
+	fun clearParty() = party.clear()
+
+	private fun report(status: String, candidates: Int, count: Int) {
+		if (status == lastStatus) return
+		lastStatus = status
+		logger.info("Slayer Focus: {} candidates={} hidden={}", status, candidates, count)
+	}
+
+	fun settings(): SlayerFocusSettings? {
+		if (!state.enabled || fight.announced(now()) == null) return null
+		return settingsOf(state)
+	}
+
+	fun shouldHideEntity(entity: Entity): Boolean =
+		state.enabled && entity !is LocalPlayer && entity.uuid in SlayerTracker.snapshot.hidden
+
+	fun hidden(
+		level: ClientLevel,
+		player: LocalPlayer,
+		roles: Map<Int, SlayerRole>,
+		nearby: List<SlayerTarget>,
+		settings: SlayerFocusSettings,
+	): Set<UUID> {
+		if (!fight.active(now(), nearby, player.gameProfile.name())) {
+			report("waiting for matching boss", nearby.size, 0)
+			return emptySet()
 		}
+		val keepParty = settings.hidePlayers && settings.keepPartyVisible
+		val hidden = mutableSetOf<UUID>()
+		for (entity in level.entitiesForRendering()) {
+			if (entity === player || entity.isPassengerOfSameVehicle(player)) continue
+			val kind = classify(entity)
+			if (kind == EntityKind.OTHER) continue
+			val distance = player.distanceToSqr(entity)
+			if (distance > SlayerVisibilityPolicy.RADIUS_SQUARED) continue
+			val member = keepParty && entity is AbstractClientPlayer && party.contains(entity.gameProfile.name())
+			val role = roles[entity.id] ?: roles[entity.rootVehicle.id] ?: standaloneRole(entity)
+			if (SlayerVisibilityPolicy.shouldHide(kind, role, distance, member, settings)) hidden.add(entity.uuid)
+		}
+		report(if (hidden.isEmpty()) "no eligible entities" else "active", nearby.size, hidden.size)
+		return hidden
 	}
 
-	fun shouldHideEntity(entity: Entity): Boolean {
-		val active = snapshot ?: return false
-		val mc = Minecraft.getInstance()
-		val player = mc.player ?: return false
-		if (entity is LocalPlayer || entity.level() !== mc.level) return false
-		val kind = classify(entity)
-		if (kind == EntityKind.OTHER) return false
-		val settings = active.settings
-		val name = if (kind == EntityKind.MOB) entity.customName?.string else null
-		if (name != null && SlayerNames.isSlayerBossName(name)) return false
-		val info = EntityInfo(
-			kind = kind,
-			customName = name,
-			isPartyMember = kind == EntityKind.PLAYER && settings.hidePlayers && settings.keepPartyVisible &&
-				(entity.scoreboardName in active.party || sameTeam(mc, player.scoreboardName, entity.scoreboardName)),
-			isMiniboss = settings.keepMinibossesVisible && SlayerNames.isMiniboss(name),
-		)
-		return SlayerVisibilityPolicy.shouldHide(info, bossAlive = true, settings)
-	}
-
-	private fun sameTeam(mc: Minecraft, local: String, other: String): Boolean {
-		val scoreboard = mc.connection?.scoreboard() ?: return false
-		val team = scoreboard.getPlayerTeam(local) ?: return false
-		return team === scoreboard.getPlayerTeam(other)
+	private fun standaloneRole(entity: Entity): SlayerRole {
+		if (entity !is ArmorStand) return SlayerRole.OTHER
+		if (slots.any { !entity.getItemBySlot(it).isEmpty }) return SlayerRole.MECHANIC
+		return SlayerNames.role(entity.customName?.string.orEmpty())
 	}
 
 	private fun classify(entity: Entity): EntityKind = when {
@@ -63,7 +90,7 @@ object SlayerFocusService {
 		else -> EntityKind.OTHER
 	}
 
-	private fun settingsOf(state: com.hydraaddons.module.ModuleState): SlayerFocusSettings = SlayerFocusSettings(
+	private fun settingsOf(state: ModuleState): SlayerFocusSettings = SlayerFocusSettings(
 		hideMobs = state.bool(SlayerFocusModule.HIDE_MOBS),
 		hidePlayers = state.bool(SlayerFocusModule.HIDE_PLAYERS),
 		hideArmorStands = state.bool(SlayerFocusModule.HIDE_ARMOR_STANDS),

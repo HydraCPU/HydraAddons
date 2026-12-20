@@ -1,17 +1,22 @@
 package com.hydraaddons.slayer
 
 object SlayerVisibilityPolicy {
-	fun shouldHide(entity: EntityInfo, bossAlive: Boolean, settings: SlayerFocusSettings): Boolean {
-		if (!bossAlive) return false
-		return when (entity.kind) {
-			EntityKind.MOB -> {
-				if (settings.keepMinibossesVisible && entity.isMiniboss) return false
-				settings.hideMobs
-			}
-			EntityKind.PLAYER -> {
-				if (settings.keepPartyVisible && entity.isPartyMember) return false
-				settings.hidePlayers
-			}
+	private const val RADIUS = 32.0
+	const val RADIUS_SQUARED = RADIUS * RADIUS
+
+	fun shouldHide(
+		kind: EntityKind,
+		role: SlayerRole,
+		distanceSquared: Double,
+		party: Boolean,
+		settings: SlayerFocusSettings,
+	): Boolean {
+		if (distanceSquared > RADIUS_SQUARED) return false
+		if (role == SlayerRole.BOSS || role == SlayerRole.MECHANIC) return false
+		if (role == SlayerRole.MINIBOSS && settings.keepMinibossesVisible) return false
+		return when (kind) {
+			EntityKind.MOB -> settings.hideMobs
+			EntityKind.PLAYER -> settings.hidePlayers && !(party && settings.keepPartyVisible)
 			EntityKind.ARMOR_STAND -> settings.hideArmorStands
 			EntityKind.OTHER -> false
 		}

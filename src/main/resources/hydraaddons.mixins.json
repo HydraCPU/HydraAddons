@@ -3,7 +3,6 @@
 	"package": "com.hydraaddons.mixin",
 	"compatibilityLevel": "JAVA_25",
 	"client": [
-		"BossHealthOverlayAccessor",
 		"GlDeviceMixin",
 		"GlSurfaceMixin",
 		"HudMixin",
