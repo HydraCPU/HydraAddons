@@ -1,7 +1,6 @@
 package com.hydraaddons.slayer
 
 class SlayerFight {
-	private val spawn = Regex("""SLAYER BOSS! (?:The )?(.+) spawned!""", RegexOption.IGNORE_CASE)
 	private val end = Regex("""SLAYER QUEST (?:COMPLETE|FAILED|CANCELLED|STARTED)!""", RegexOption.IGNORE_CASE)
 	private var boss: String? = null
 	private var deadline = Long.MIN_VALUE
@@ -15,7 +14,7 @@ class SlayerFight {
 		if (!message.contains("slayer", ignoreCase = true)) return
 		for (raw in message.lineSequence()) {
 			val line = SlayerNames.stripFormatting(raw)
-			val title = spawn.matchEntire(line)?.groupValues?.get(1)
+			val title = SlayerSpawn.bossMessage.matchEntire(line)?.groupValues?.get(1)
 			if (title != null) {
 				boss = SlayerNames.boss(title) ?: continue
 				deadline = now + 240_000L

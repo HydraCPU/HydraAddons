@@ -2,7 +2,7 @@ package com.hydraaddons.slayer
 
 import com.hydraaddons.module.ModuleRegistry
 import net.minecraft.client.Minecraft
-import net.minecraft.world.entity.Mob
+import net.minecraft.world.entity.LivingEntity
 import net.minecraft.gizmos.GizmoStyle
 import net.minecraft.gizmos.Gizmos
 
@@ -26,7 +26,7 @@ object SlayerEspService {
 		val level = mc.level ?: return
 		val partialTick = mc.deltaTracker.getGameTimeDeltaPartialTick(false)
 		for ((id, uuid) in SlayerTracker.snapshot.targets) {
-			val entity = level.getEntity(id) as? Mob ?: continue
+			val entity = level.getEntity(id) as? LivingEntity ?: continue
 			if (entity.uuid != uuid || !entity.isAlive) continue
 			val shiftX = SlayerEspPolicy.interpolationShift(entity.xOld, entity.x, partialTick)
 			val shiftY = SlayerEspPolicy.interpolationShift(entity.yOld, entity.y, partialTick)

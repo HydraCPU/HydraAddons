@@ -6,6 +6,7 @@ import com.hydraaddons.config.PendingSave
 import com.hydraaddons.module.ModuleHotkeys
 import com.hydraaddons.module.ModuleRegistry
 import com.hydraaddons.nativebridge.NativeUi
+import com.hydraaddons.slayer.SlayerAlertsService
 import com.mojang.blaze3d.platform.Window
 import net.minecraft.client.KeyMapping
 import net.minecraft.client.Minecraft
@@ -109,15 +110,28 @@ object GuiController {
 
 	fun renderOverlay(image: Long, width: Int, height: Int, format: Int, wait: LongBuffer) {
 		if (image == 0L || !wait.isDirect || wait.isReadOnly || wait.position() != 0 || wait.remaining() != 1) return
-		render(width, height) { x, y -> NativeUi.renderFrame(image, width, height, format, x, y, wait) }
+		render(width, height) { x, y, text, alpha ->
+			NativeUi.renderFrame(image, width, height, format, x, y, wait, text, alpha)
+		}
 	}
 
 	fun renderOverlayOpenGl(width: Int, height: Int) {
-		render(width, height) { x, y -> NativeUi.renderOpenGlFrame(width, height, x, y) }
+		render(width, height) { x, y, text, alpha ->
+			NativeUi.renderOpenGlFrame(width, height, x, y, text, alpha)
+		}
 	}
 
-	private inline fun render(width: Int, height: Int, draw: (Float, Float) -> String) {
-		if (!open || width <= 0 || height <= 0) return
+	private inline fun render(width: Int, height: Int, draw: (Float, Float, String?, Float) -> String) {
+		if (width <= 0 || height <= 0) return
+		if (!open) {
+			val now = System.nanoTime() / 1_000_000L
+			val alert = SlayerAlertsService.current(now) ?: return
+			val mc = Minecraft.getInstance()
+			if (mc.level != null && mc.player != null && !mc.gui.hud.isHidden()) {
+				draw(inactiveCursor.first, inactiveCursor.second, alert.text, alert.opacity(now))
+			}
+			return
+		}
 		if (!NativeUi.isAvailable() || isBlocked(Minecraft.getInstance())) {
 			setOpen(false)
 			return
@@ -125,7 +139,7 @@ object GuiController {
 		val mc = Minecraft.getInstance()
 		syncSchema()
 		val mouse = if (focus.acceptsInput) cursorPosition(mc, width, height) else inactiveCursor
-		val events = draw(mouse.first, mouse.second)
+		val events = draw(mouse.first, mouse.second, null, 0f)
 		if (events.isNotEmpty()) handleEvents(events)
 		if (!NativeUi.isAvailable()) setOpen(false)
 	}

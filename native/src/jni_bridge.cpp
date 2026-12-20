@@ -40,9 +40,9 @@ JNIEXPORT void JNICALL Java_com_hydraaddons_nativebridge_NativeUi_initOpenGlNati
 }
 
 JNIEXPORT jstring JNICALL Java_com_hydraaddons_nativebridge_NativeUi_renderOpenGlNative(
-	JNIEnv* env, jobject, jint width, jint height, jfloat mouseX, jfloat mouseY
+	JNIEnv* env, jobject, jint width, jint height, jfloat mouseX, jfloat mouseY, jstring text, jfloat alpha
 ) {
-	return renderSafely(env, [&] { return hydra::renderOpenGlFrame(width, height, mouseX, mouseY); });
+	return renderSafely(env, [&] { return hydra::renderOpenGlFrame(width, height, mouseX, mouseY, {toStdString(env, text), alpha}); });
 }
 
 JNIEXPORT void JNICALL Java_com_hydraaddons_nativebridge_NativeUi_shutdownNative(JNIEnv*, jobject) {
@@ -58,13 +58,13 @@ JNIEXPORT void JNICALL Java_com_hydraaddons_nativebridge_NativeUi_setSchema(JNIE
 }
 
 JNIEXPORT jstring JNICALL Java_com_hydraaddons_nativebridge_NativeUi_renderNative(
-	JNIEnv* env, jobject, jlong image, jint width, jint height, jint format, jfloat mouseX, jfloat mouseY, jobject waitBuffer
+	JNIEnv* env, jobject, jlong image, jint width, jint height, jint format, jfloat mouseX, jfloat mouseY, jobject waitBuffer, jstring text, jfloat alpha
 ) {
 	auto* wait = static_cast<jlong*>(env->GetDirectBufferAddress(waitBuffer));
 	if (!wait || env->GetDirectBufferCapacity(waitBuffer) < 1 || !*wait) return nullptr;
 	return renderSafely(env, [&] {
 		long long signal = *wait;
-		auto events = hydra::renderFrame(image, width, height, format, mouseX, mouseY, signal);
+		auto events = hydra::renderFrame(image, width, height, format, mouseX, mouseY, signal, {toStdString(env, text), alpha});
 		*wait = signal;
 		return events;
 	});

@@ -211,14 +211,22 @@ float frameTime() {
 	return std::clamp(dt, 0.0005f, 0.1f);
 }
 
-void drawMenu(int width, int height, float scale) {
-	const float dt = frameTime();
+void drawAlert(const HudAlert& alert, float scale, ImVec2 screen) {
+	const float size = std::round(34.0f * scale);
+	auto* font = g.fontSemi;
+	const auto bounds = font->CalcTextSizeA(size, FLT_MAX, 0, alert.text.c_str());
+	const ImVec2 pos(std::round((screen.x - bounds.x) * 0.5f), std::round(screen.y * 0.38f - bounds.y * 0.5f));
+	auto* draw = ImGui::GetForegroundDrawList();
+	const int alpha = static_cast<int>(255 * std::clamp(alert.alpha, 0.f, 1.f));
+	const float offset = std::round(2 * scale);
+	draw->AddText(font, size, ImVec2(pos.x + offset, pos.y + offset), IM_COL32(0, 0, 0, alpha * 3 / 4), alert.text.c_str());
+	draw->AddText(font, size, pos, IM_COL32(255, 67, 67, alpha), alert.text.c_str());
+}
+
+void drawMenu(float scale, float dt) {
 	g.openAlpha += (1.0f - g.openAlpha) * (1.0f - std::exp(-14.0f * dt));
 	if (g.openAlpha > 0.998f) g.openAlpha = 1.0f;
 	auto& io = ImGui::GetIO();
-	io.DisplaySize = ImVec2(static_cast<float>(width), static_cast<float>(height));
-	io.DeltaTime = dt;
-	ImGui::NewFrame();
 	ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
 	ImGui::SetNextWindowSize(io.DisplaySize);
 	const ImGuiWindowFlags windowFlags =
@@ -233,21 +241,27 @@ void drawMenu(int width, int height, float scale) {
 	ImDrawList* drawList = ImGui::GetWindowDrawList();
 	g.app.frame(drawList, ImVec2(0.0f, 0.0f), io.DisplaySize, dt, g.openAlpha, scale, g.fontRegular, g.fontSemi);
 	ImGui::End();
-	ImGui::Render();
 }
 
-std::string render(int width, int height, float mouseX, float mouseY, VkFormat format, long long image, long long& wait) {
-	if (!g.app.isOpenRequested() || width <= 0 || height <= 0) return {};
+std::string render(int width, int height, float mouseX, float mouseY, VkFormat format, long long image, long long& wait, const HudAlert& alert) {
+	const bool menu = g.app.isOpenRequested();
+	if ((!menu && alert.text.empty()) || width <= 0 || height <= 0) return {};
 	const float scale = std::clamp(height / 900.0f, 0.75f, 2.5f);
 	initialize(scale, format);
-	applyInput(mouseX, mouseY, width, height);
-	if (!g.app.isOpenRequested()) {
+	if (menu) applyInput(mouseX, mouseY, width, height);
+	if (menu && !g.app.isOpenRequested()) {
 		resetMenu();
 		return g.app.collectEvents();
 	}
 	if (g.glMode) ImGui_ImplOpenGL3_NewFrame();
 	else if (!g.vulkan.begin()) throw std::runtime_error("Could not reuse Vulkan command buffer");
-	drawMenu(width, height, scale);
+	auto& io = ImGui::GetIO();
+	io.DisplaySize = ImVec2(static_cast<float>(width), static_cast<float>(height));
+	io.DeltaTime = frameTime();
+	ImGui::NewFrame();
+	if (menu) drawMenu(scale, io.DeltaTime);
+	else drawAlert(alert, scale, io.DisplaySize);
+	ImGui::Render();
 	auto events = g.app.collectEvents();
 	if (g.glMode) opengl::draw();
 	else if (!g.vulkan.present(image, width, height, wait)) throw std::runtime_error("Could not submit Vulkan UI");
@@ -314,15 +328,15 @@ void onChar(int codePoint) {
 	enqueue({InputKind::Char, codePoint});
 }
 
-std::string renderOpenGlFrame(int width, int height, float mouseX, float mouseY) {
+std::string renderOpenGlFrame(int width, int height, float mouseX, float mouseY, const HudAlert& alert) {
 	std::lock_guard lock(g.mutex);
 	long long unused = 0;
-	return render(width, height, mouseX, mouseY, VK_FORMAT_UNDEFINED, 0, unused);
+	return render(width, height, mouseX, mouseY, VK_FORMAT_UNDEFINED, 0, unused, alert);
 }
 
-std::string renderFrame(long long image, int width, int height, int format, float mouseX, float mouseY, long long& wait) {
+std::string renderFrame(long long image, int width, int height, int format, float mouseX, float mouseY, long long& wait, const HudAlert& alert) {
 	std::lock_guard lock(g.mutex);
-	return render(width, height, mouseX, mouseY, static_cast<VkFormat>(format), image, wait);
+	return render(width, height, mouseX, mouseY, static_cast<VkFormat>(format), image, wait, alert);
 }
 
 }

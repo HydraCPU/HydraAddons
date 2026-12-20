@@ -59,14 +59,14 @@ object NativeUi {
 		true
 	}
 
-	fun renderOpenGlFrame(width: Int, height: Int, mouseX: Float, mouseY: Float): String {
+	fun renderOpenGlFrame(width: Int, height: Int, mouseX: Float, mouseY: Float, text: String?, alpha: Float): String {
 		if (!isAvailable()) return ""
-		return guarded("OpenGL frame", "") { renderOpenGlNative(width, height, mouseX, mouseY).orEmpty() }
+		return guarded("OpenGL frame", "") { renderOpenGlNative(width, height, mouseX, mouseY, text, alpha).orEmpty() }
 	}
 
-	fun renderFrame(image: Long, width: Int, height: Int, format: Int, mouseX: Float, mouseY: Float, wait: LongBuffer): String {
+	fun renderFrame(image: Long, width: Int, height: Int, format: Int, mouseX: Float, mouseY: Float, wait: LongBuffer, text: String?, alpha: Float): String {
 		if (!isAvailable()) return ""
-		return guarded("Vulkan frame", "") { renderNative(image, width, height, format, mouseX, mouseY, wait).orEmpty() }
+		return guarded("Vulkan frame", "") { renderNative(image, width, height, format, mouseX, mouseY, wait, text, alpha).orEmpty() }
 	}
 
 	fun setOpen(open: Boolean) {
@@ -109,10 +109,10 @@ object NativeUi {
 
 	private external fun initNative(instance: Long, physicalDevice: Long, device: Long, queueFamily: Int, queue: Long, fontDir: String)
 	private external fun initOpenGlNative(fontDir: String)
-	private external fun renderOpenGlNative(width: Int, height: Int, mouseX: Float, mouseY: Float): String?
+	private external fun renderOpenGlNative(width: Int, height: Int, mouseX: Float, mouseY: Float, text: String?, alpha: Float): String?
 	private external fun shutdownNative()
 	private external fun setSchema(json: String)
-	private external fun renderNative(image: Long, width: Int, height: Int, format: Int, mouseX: Float, mouseY: Float, wait: LongBuffer): String?
+	private external fun renderNative(image: Long, width: Int, height: Int, format: Int, mouseX: Float, mouseY: Float, wait: LongBuffer, text: String?, alpha: Float): String?
 	private external fun setOpenNative(open: Boolean)
 	private external fun cancelInputNative()
 	private external fun onMouseButtonNative(button: Int, pressed: Boolean, relativeX: Float, relativeY: Float)

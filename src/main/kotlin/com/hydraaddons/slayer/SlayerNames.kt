@@ -9,7 +9,7 @@ object SlayerNames {
 		"sven packmaster",
 		"voidgloom seraph",
 		"inferno demonlord",
-		"riftstalker bloodfiend",
+		"bloodfiend",
 		"atoned horror",
 		"conjoined brood",
 		"packmaster soul",
@@ -26,13 +26,8 @@ object SlayerNames {
 		"pack enforcer",
 		"sven follower",
 		"sven alpha",
-		"voidling fanatic",
-		"voidling extremist",
 		"voidling radical",
 		"voidcrazed maniac",
-		"flare",
-		"scorcher",
-		"mutant voidling",
 		"atoned champion",
 		"primordial jockey",
 		"primordial viscount",
@@ -47,6 +42,7 @@ object SlayerNames {
 	fun stripFormatting(text: String): String = COLOR_CODE.replace(text, "").trim()
 
 	private val mechanics = listOf(
+		"warrior wolf", "ranger wolf", "howling wolf", "explosive wolf", "alpha chief", "alpha pup",
 		"sven pup", "sven's pup", "yang glyph", "nukekubi", "quazii", "typhoeus",
 		"inferno apex", "blood ichor", "twinclaws", "clotgoyle",
 		"hitshield", "hits shield", "seraph's eye", "hellion",

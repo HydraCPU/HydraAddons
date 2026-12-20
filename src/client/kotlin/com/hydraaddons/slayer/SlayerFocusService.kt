@@ -42,9 +42,9 @@ object SlayerFocusService {
 		logger.info("Slayer Focus: {} candidates={} hidden={}", status, candidates, count)
 	}
 
-	fun settings(): SlayerFocusSettings? {
-		if (!state.enabled || fight.announced(now()) == null) return null
-		return settingsOf(state)
+	fun beginTick(): SlayerMechanics? {
+		if (!state.enabled) return null
+		return fight.announced(now())?.let(::SlayerMechanics)
 	}
 
 	fun shouldHideEntity(entity: Entity): Boolean =
@@ -55,12 +55,13 @@ object SlayerFocusService {
 		player: LocalPlayer,
 		roles: Map<Int, SlayerRole>,
 		nearby: List<SlayerTarget>,
-		settings: SlayerFocusSettings,
+		mechanics: SlayerMechanics,
 	): Set<UUID> {
 		if (!fight.active(now(), nearby, player.gameProfile.name())) {
 			report("waiting for matching boss", nearby.size, 0)
 			return emptySet()
 		}
+		val settings = settingsOf(state)
 		val keepParty = settings.hidePlayers && settings.keepPartyVisible
 		val hidden = mutableSetOf<UUID>()
 		for (entity in level.entitiesForRendering()) {
@@ -69,8 +70,10 @@ object SlayerFocusService {
 			if (kind == EntityKind.OTHER) continue
 			val distance = player.distanceToSqr(entity)
 			if (distance > SlayerVisibilityPolicy.RADIUS_SQUARED) continue
+			val root = entity.rootVehicle.id
+			if (mechanics.protects(root)) continue
 			val member = keepParty && entity is AbstractClientPlayer && party.contains(entity.gameProfile.name())
-			val role = roles[entity.id] ?: roles[entity.rootVehicle.id] ?: standaloneRole(entity)
+			val role = roles[entity.id] ?: roles[root] ?: standaloneRole(entity)
 			if (SlayerVisibilityPolicy.shouldHide(kind, role, distance, member, settings)) hidden.add(entity.uuid)
 		}
 		report(if (hidden.isEmpty()) "no eligible entities" else "active", nearby.size, hidden.size)

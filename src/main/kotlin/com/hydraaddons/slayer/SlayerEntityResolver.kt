@@ -5,6 +5,9 @@ object SlayerEntityResolver {
 	private val statusLabel = Regex("""^[\d.,/ :kKmMbBsS❤♥☠⚔✯✧%]+$""")
 	private val ordinary = SlayerTarget(SlayerRole.OTHER, null, null, 0)
 
+	fun vampireName(name: String): String? =
+		name.takeIf { it.startsWith("Bloodfiend ") || it.startsWith("Riftstalker Bloodfiend") }
+
 	fun inColumn(dx: Double, dy: Double, dz: Double, height: Double): Boolean =
 		dx * dx + dz * dz <= 2.25 && dy in -1.0..(height + 3.0)
 
