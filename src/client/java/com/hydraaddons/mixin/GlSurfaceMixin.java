@@ -1,6 +1,7 @@
 package com.hydraaddons.mixin;
 
 import com.hydraaddons.gui.GuiController;
+import com.hydraaddons.gui.UiErrors;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -16,7 +17,8 @@ public class GlSurfaceMixin {
 	private void hydraaddons_renderOpenGlOverlay(CallbackInfo callback) {
 		try {
 			GuiController.INSTANCE.renderOverlayOpenGl(swapchainWidth, swapchainHeight);
-		} catch (Throwable ignored) {
+		} catch (RuntimeException | LinkageError error) {
+			UiErrors.report("renderOpenGlOverlay", error);
 		}
 	}
 }

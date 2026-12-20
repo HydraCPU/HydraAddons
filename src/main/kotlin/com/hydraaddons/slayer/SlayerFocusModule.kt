@@ -17,7 +17,8 @@ object SlayerFocusModule {
 		id = ID,
 		name = "Slayer Focus",
 		description = "Hide nearby entities while your Slayer boss is alive.",
-		category = Category.COMBAT,
+		category = Category.SLAYERS,
+		section = SlayerSection.GENERAL.name,
 		defaultEnabled = false,
 		settings = listOf(
 			SettingSpec.Toggle(HIDE_MOBS, "Hide Mobs", true),

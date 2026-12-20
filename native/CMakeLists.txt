@@ -10,13 +10,22 @@ endif()
 
 find_package(Vulkan REQUIRED)
 find_package(JNI REQUIRED)
+find_package(OpenGL REQUIRED)
 
 set(IMGUI_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/imgui")
 
 add_library(hydraaddons_native SHARED
 	src/jni_bridge.cpp
 	src/renderer.cpp
+	src/gl_backend.cpp
+	src/vulkan_backend.cpp
 	src/ui.cpp
+	src/ui_schema.cpp
+	src/ui_search.cpp
+	src/ui_draw.cpp
+	src/ui_modules.cpp
+	src/ui_panel.cpp
+	src/ui_widgets.cpp
 	"${IMGUI_DIR}/imgui.cpp"
 	"${IMGUI_DIR}/imgui_draw.cpp"
 	"${IMGUI_DIR}/imgui_tables.cpp"
@@ -25,12 +34,11 @@ add_library(hydraaddons_native SHARED
 	"${IMGUI_DIR}/backends/imgui_impl_opengl3.cpp"
 )
 
-target_compile_definitions(hydraaddons_native PRIVATE
-	NOMINMAX
-	WIN32_LEAN_AND_MEAN
-	UNICODE
-	_UNICODE
-)
+if(WIN32)
+	target_compile_definitions(hydraaddons_native PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
+else()
+	target_compile_definitions(hydraaddons_native PRIVATE GL_GLEXT_PROTOTYPES)
+endif()
 
 target_include_directories(hydraaddons_native PRIVATE
 	"${CMAKE_CURRENT_SOURCE_DIR}/src"
@@ -46,13 +54,16 @@ target_compile_options(hydraaddons_native PRIVATE
 
 target_link_libraries(hydraaddons_native PRIVATE
 	Vulkan::Vulkan
-	opengl32
-	${JNI_LIBRARIES}
+	OpenGL::GL
+	${CMAKE_DL_LIBS}
 )
 
 set_target_properties(hydraaddons_native PROPERTIES
 	RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
 	RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/bin"
 	RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/bin"
-	PREFIX ""
+	LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+	LIBRARY_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/bin"
+	CXX_VISIBILITY_PRESET hidden
+	VISIBILITY_INLINES_HIDDEN YES
 )

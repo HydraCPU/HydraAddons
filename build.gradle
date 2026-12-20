@@ -1,5 +1,4 @@
 plugins {
-	// 26.1+ uses the non-remapping Loom plugin; the game is unobfuscated.
 	id 'net.fabricmc.fabric-loom' version "${loom_version}"
 	id 'org.jetbrains.kotlin.jvm' version "${kotlin_version}"
 	id 'maven-publish'
@@ -10,10 +9,6 @@ group = project.maven_group
 
 base {
 	archivesName = project.archives_base_name
-}
-
-repositories {
-	// Add repositories for other mod dependencies here.
 }
 
 loom {
@@ -29,7 +24,6 @@ loom {
 
 dependencies {
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
-	// No mappings line: Minecraft 26.2 is unobfuscated.
 
 	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
 	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
@@ -41,34 +35,29 @@ dependencies {
 
 test {
 	useJUnitPlatform()
+	workingDir layout.buildDirectory.get().asFile
 }
 
-def cmakeExecutable = System.getenv("CMAKE_EXE") ?: (file("C:/Program Files/CMake/bin/cmake.exe").exists() ? "C:/Program Files/CMake/bin/cmake.exe" : "cmake")
-def vulkanSdkDir = (System.getenv("VULKAN_SDK") ?: (new File("C:/VulkanSDK").listFiles()?.findAll { it.isDirectory() }?.sort { it.name }?.last()?.absolutePath ?: "")).replace("\\", "/")
-def javaHomeDir = (System.getenv("JAVA_HOME") ?: System.getProperty("java.home")).replace("\\", "/")
-def nativeBuildDir = file("$buildDir/native-build")
+def windows = System.getProperty("os.name").startsWith("Windows")
+def cmakeExecutable = System.getenv("CMAKE_EXE") ?: (windows && file("C:/Program Files/CMake/bin/cmake.exe").exists() ? "C:/Program Files/CMake/bin/cmake.exe" : "cmake")
+def vulkanSdkDir = System.getenv("VULKAN_SDK") ?: (windows ? new File("C:/VulkanSDK").listFiles()?.findAll { it.isDirectory() }?.sort { it.name }?.last()?.absolutePath : null)
+def javaHomeDir = System.getenv("JAVA_HOME") ?: System.getProperty("java.home")
+def nativeBuildDir = layout.buildDirectory.dir("native-build").get().asFile
+def nativeName = System.mapLibraryName("hydraaddons_native")
+def extraNative = providers.gradleProperty("extraNative").orNull
 
 tasks.register("configureNative", Exec) {
 	workingDir file("native")
-	commandLine(
-		cmakeExecutable,
-		"-S", file("native").absolutePath,
-		"-B", nativeBuildDir.absolutePath,
-		"-G", "Visual Studio 17 2022",
-		"-A", "x64",
-		"-DVULKAN_SDK=$vulkanSdkDir",
-		"-DJAVA_HOME=$javaHomeDir"
-	)
+	commandLine cmakeExecutable, "-S", file("native").absolutePath, "-B", nativeBuildDir.absolutePath,
+		"-DJAVA_HOME=$javaHomeDir", "-DCMAKE_BUILD_TYPE=Release"
+	if (windows) args "-G", "Visual Studio 17 2022", "-A", "x64"
+	if (vulkanSdkDir) args "-DVULKAN_SDK=$vulkanSdkDir"
 }
 
 tasks.register("buildNative", Exec) {
 	dependsOn "configureNative"
-	commandLine(
-		cmakeExecutable,
-		"--build", nativeBuildDir.absolutePath,
-		"--config", "Release",
-		"--target", "hydraaddons_native"
-	)
+	commandLine cmakeExecutable, "--build", nativeBuildDir.absolutePath, "--config", "Release",
+		"--target", "hydraaddons_native", "--parallel", "4"
 }
 
 processResources {
@@ -76,9 +65,13 @@ processResources {
 	def version = project.version
 	inputs.property "version", version
 
-	from("${nativeBuildDir}/bin") {
-		include "hydraaddons_native.dll"
+	from("${nativeBuildDir}/bin/${nativeName}") {
 		into "assets/hydraaddons/native"
+	}
+	if (extraNative) {
+		from(extraNative) {
+			into "assets/hydraaddons/native"
+		}
 	}
 
 	filesMatching("fabric.mod.json") {

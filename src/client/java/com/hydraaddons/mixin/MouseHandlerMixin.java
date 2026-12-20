@@ -1,6 +1,7 @@
 package com.hydraaddons.mixin;
 
 import com.hydraaddons.gui.GuiController;
+import com.hydraaddons.gui.UiErrors;
 import net.minecraft.client.MouseHandler;
 import net.minecraft.client.input.MouseButtonInfo;
 import org.spongepowered.asm.mixin.Mixin;
@@ -15,10 +16,11 @@ public class MouseHandlerMixin {
 		if (!GuiController.INSTANCE.isOpen()) return;
 		try {
 			int button = info.button();
-			if (button == 0 || button == 1) {
+			if (button >= 0 && button <= 2) {
 				GuiController.INSTANCE.onMouseButton(button, action == 1);
 			}
-		} catch (Throwable ignored) {
+		} catch (RuntimeException | LinkageError error) {
+			UiErrors.report("onButton", error);
 		}
 		if (GuiController.INSTANCE.isOpen()) {
 			callback.cancel();
@@ -30,7 +32,8 @@ public class MouseHandlerMixin {
 		if (!GuiController.INSTANCE.isOpen()) return;
 		try {
 			GuiController.INSTANCE.onScroll(yOffset);
-		} catch (Throwable ignored) {
+		} catch (RuntimeException | LinkageError error) {
+			UiErrors.report("onScroll", error);
 		}
 		if (GuiController.INSTANCE.isOpen()) {
 			callback.cancel();

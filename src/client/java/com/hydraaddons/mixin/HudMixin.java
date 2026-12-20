@@ -1,6 +1,7 @@
 package com.hydraaddons.mixin;
 
 import com.hydraaddons.gui.GuiController;
+import com.hydraaddons.gui.UiErrors;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Hud;
@@ -17,7 +18,8 @@ public class HudMixin {
 			if (GuiController.INSTANCE.isOpen()) {
 				callback.cancel();
 			}
-		} catch (Throwable ignored) {
+		} catch (RuntimeException | LinkageError error) {
+			UiErrors.report("hideCrosshair", error);
 		}
 	}
 }

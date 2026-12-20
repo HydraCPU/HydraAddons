@@ -14,6 +14,9 @@ struct SettingUi {
 	std::string unit;
 	bool toggle = false;
 	double value = 0.0;
+	double upper = 0.0;
+	bool quadratic = false;
+	float expansion = 0.0f;
 	double min = 0.0;
 	double max = 0.0;
 	double step = 0.0;
@@ -26,14 +29,24 @@ struct ModuleUi {
 	std::string name;
 	std::string description;
 	std::string category;
+	std::string section;
+	bool settingsOnly = false;
+	int bindKey = 0;
+	bool holdBind = false;
 	bool enabled = false;
 	std::vector<SettingUi> settings;
+};
+
+struct SectionUi {
+	std::string id;
+	std::string name;
 };
 
 struct CategoryUi {
 	std::string id;
 	std::string name;
 	std::string icon;
+	std::vector<SectionUi> sections;
 };
 
 struct UiEvent {
@@ -43,47 +56,78 @@ struct UiEvent {
 	std::string value;
 };
 
-class AppUi {
-public:
-	void loadSchema(const std::string& json);
-	std::string collectEvents();
-	void frame(ImDrawList* dl, ImVec2 origin, ImVec2 size, float dt, float openAlpha, float scale, ImFont* regular, ImFont* semibold);
-	bool onRawKey(int glfwKey, int action);
-	void resetCapture();
-	void clearCapturePending();
-	bool isOpenRequested() const { return openRequested; }
-	void requestOpen(bool value);
-	bool wantsFrame() const { return openRequested || openAnim > 0.002f; }
-	void setTotalHeightHint(float h) { heightHint = h; }
+struct ModuleSearch {
+	char text[128]{};
+	std::string query;
+	bool focused = false;
+	unsigned revision = 0;
 
-private:
+	void setQuery(const std::string& value);
+	void reset();
+	bool filtering() const { return !query.empty(); }
+	bool matches(const ModuleUi& module) const;
+};
+
+struct MenuState {
+	ModuleSearch search;
+	void toggle(ModuleUi& module);
+	void loadSchema(const std::string& text);
+	std::string collectEvents();
+	bool onRawKey(int glfwKey, int action);
+	void clearCapturePending();
+	void applyBinding(int key);
+	void setModuleBinding(ModuleUi& module, int key, bool hold);
+	void cancelInput();
+	void requestOpen(bool value);
+
 	std::vector<CategoryUi> categories;
 	std::vector<ModuleUi> modules;
 	std::vector<UiEvent> events;
 	std::unordered_map<std::string, float> anims;
 
+	std::unordered_map<std::string, std::string> lastSections;
 	std::string activeCategory;
+	std::string activeSection;
 	std::string openModule;
+	std::string displayedModule;
+	float panelPhase = 0.0f;
 	std::string openDropdown;
 	std::string captureModule;
 	std::string captureSetting;
-	bool captured = false;
-	int capturedKey = 0;
+	int pendingAlt = 0;
 	bool openRequested = false;
-	float openAnim = 0.0f;
-	float heightHint = 900.0f;
 
 	float panelScroll = 0.0f;
 	float panelScrollTarget = 0.0f;
 	bool draggingSlider = false;
+	bool dragUpper = false;
+	bool chooseThumb = false;
 	std::string dragModule;
 	std::string dragSetting;
-	bool clickConsumed = false;
+	void setPanel(const std::string& id);
+	void selectCategory(const CategoryUi& category);
+	bool matchesSection(const ModuleUi& module) const;
+	const SectionUi* currentSection(const CategoryUi& category) const;
 
 	ModuleUi* findModule(const std::string& id);
 	SettingUi* findSetting(const std::string& moduleId, const std::string& settingId);
 	CategoryUi* findCategory(const std::string& id);
-	float anim(const std::string& key, float target, float speed, float dt);
+	float anim(const std::string& key, float target, float speed, float deltaTime);
+};
+
+class AppUi {
+  public:
+	void loadSchema(const std::string& text) { state.loadSchema(text); }
+	std::string collectEvents() { return state.collectEvents(); }
+	void frame(ImDrawList* drawList, ImVec2 origin, ImVec2 size, float deltaTime, float openAlpha, float scale,
+			   ImFont* regular, ImFont* semibold);
+	bool onRawKey(int key, int action) { return state.onRawKey(key, action); }
+	bool isOpenRequested() const { return state.openRequested; }
+	void requestOpen(bool value) { state.requestOpen(value); }
+	void cancelInput() { state.cancelInput(); }
+
+  private:
+	MenuState state;
 };
 
 std::string glfwKeyName(int key);

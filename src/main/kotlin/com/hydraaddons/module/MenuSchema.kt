@@ -1,0 +1,91 @@
+package com.hydraaddons.module
+
+import com.google.gson.JsonArray
+import com.google.gson.JsonObject
+import com.hydraaddons.slayer.SlayerVisibility
+
+internal object MenuSchema {
+	fun encode(states: Map<String, ModuleState>): String {
+		val root = JsonObject()
+		root.add("categories", categories(states))
+		root.add("modules", JsonArray().apply {
+			for (state in states.values) add(moduleJson(state))
+		})
+		return root.toString()
+	}
+
+	private fun categories(states: Map<String, ModuleState>): JsonArray {
+		val categories = JsonArray()
+		for (category in Category.entries) {
+			val item = JsonObject()
+			item.addProperty("id", category.name)
+			item.addProperty("name", category.displayName)
+			item.addProperty("icon", category.iconName)
+			if (category == Category.SLAYERS) {
+				val sections = JsonArray()
+				for (section in SlayerVisibility.visibleSections(states.getValue(SlayerVisibility.ID))) {
+					val tab = JsonObject()
+					tab.addProperty("id", section.name)
+					tab.addProperty("name", section.displayName)
+					sections.add(tab)
+				}
+				item.add("sections", sections)
+			}
+			categories.add(item)
+		}
+		return categories
+	}
+
+	private fun moduleJson(state: ModuleState): JsonObject {
+		val module = state.module
+		val item = JsonObject()
+		item.addProperty("id", module.id)
+		item.addProperty("name", module.name)
+		item.addProperty("description", module.description)
+		item.addProperty("category", module.category.name)
+		module.section?.let { item.addProperty("section", it) }
+		item.addProperty("settingsOnly", module.settingsOnly)
+		item.addProperty("enabled", state.configuredEnabled)
+		item.addProperty("bindKey", state.bindKey)
+		item.addProperty("holdBind", state.holdBind)
+		val settingsJson = JsonArray()
+		for (spec in module.settings) settingsJson.add(settingJson(state, spec))
+		item.add("settings", settingsJson)
+		return item
+	}
+
+	private fun settingJson(state: ModuleState, spec: SettingSpec): JsonObject {
+		val s = JsonObject()
+		s.addProperty("id", spec.id)
+		s.addProperty("label", spec.label)
+		s.addProperty("type", spec.type.name)
+		when (spec) {
+			is SettingSpec.Toggle -> s.addProperty("value", state.bool(spec.id))
+			is SettingSpec.Slider -> {
+				s.addProperty("value", state.number(spec.id))
+				s.addProperty("min", spec.min)
+				s.addProperty("max", spec.max)
+				s.addProperty("step", spec.step)
+				s.addProperty("unit", spec.unit)
+			}
+			is SettingSpec.Range -> {
+				val range = state.range(spec.id)
+				s.addProperty("value", range.first)
+				s.addProperty("upper", range.last)
+				s.addProperty("quadratic", spec.quadratic)
+				s.addProperty("min", spec.bounds.first)
+				s.addProperty("max", spec.bounds.last)
+				s.addProperty("step", spec.step)
+				s.addProperty("unit", spec.unit)
+			}
+			is SettingSpec.Dropdown -> {
+				s.addProperty("value", state.int(spec.id))
+				val options = JsonArray()
+				spec.options.forEach { options.add(it) }
+				s.add("options", options)
+			}
+			is SettingSpec.Keybind -> s.addProperty("value", state.int(spec.id))
+		}
+		return s
+	}
+}

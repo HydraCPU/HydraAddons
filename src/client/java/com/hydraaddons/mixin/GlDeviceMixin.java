@@ -1,5 +1,7 @@
 package com.hydraaddons.mixin;
 
+import com.hydraaddons.gui.GuiController;
+import com.hydraaddons.gui.UiErrors;
 import com.hydraaddons.nativebridge.NativeUi;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -12,15 +14,17 @@ public class GlDeviceMixin {
 	private void hydraaddons_initializeOpenGl(CallbackInfo callback) {
 		try {
 			NativeUi.INSTANCE.initializeOpenGl();
-		} catch (Throwable ignored) {
+		} catch (RuntimeException | LinkageError error) {
+			UiErrors.report("initializeOpenGl", error);
 		}
 	}
 
 	@Inject(method = "close", at = @At("HEAD"))
 	private void hydraaddons_shutdownOpenGl(CallbackInfo callback) {
 		try {
-			NativeUi.INSTANCE.shutdown();
-		} catch (Throwable ignored) {
+			GuiController.INSTANCE.shutdown();
+		} catch (RuntimeException | LinkageError error) {
+			UiErrors.report("shutdownOpenGl", error);
 		}
 	}
 }

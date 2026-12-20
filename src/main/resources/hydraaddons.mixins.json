@@ -8,11 +8,15 @@
 		"GlSurfaceMixin",
 		"HudMixin",
 		"KeyboardHandlerMixin",
+		"KeyMappingAccessor",
+		"KeyMappingMixin",
 		"LevelExtractorMixin",
+		"MinecraftInvoker",
 		"MinecraftMixin",
 		"MouseHandlerMixin",
 		"VulkanDeviceMixin",
-		"VulkanGpuSurfaceMixin"
+		"VulkanGpuSurfaceMixin",
+		"WindowMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

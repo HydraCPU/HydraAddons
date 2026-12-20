@@ -1,20 +1,47 @@
 package com.hydraaddons.gui
 
+import com.hydraaddons.combat.AutoClickerService
 import com.hydraaddons.config.ConfigManager
+import com.hydraaddons.config.PendingSave
+import com.hydraaddons.module.ModuleHotkeys
 import com.hydraaddons.module.ModuleRegistry
 import com.hydraaddons.nativebridge.NativeUi
+import com.mojang.blaze3d.platform.Window
+import net.minecraft.client.KeyMapping
 import net.minecraft.client.Minecraft
 import org.lwjgl.glfw.GLFW
 import org.lwjgl.system.MemoryStack
 import java.io.File
+import java.nio.LongBuffer
 
 object GuiController {
-	private var open = false
+	private val focus = MenuFocus()
+	private val hotkeys = ModuleHotkeys(ModuleRegistry.allStates()) {
+		ModuleRegistry.markChanged()
+		pending?.changed()
+	}
+	private val open get() = focus.open
+	private val inactiveCursor = Pair(-Float.MAX_VALUE, -Float.MAX_VALUE)
 	private var lastSchemaVersion = -1L
-	private var configFile: File? = null
+	private var pending: PendingSave? = null
 
 	fun configure(file: File) {
-		configFile = file
+		pending = PendingSave { ConfigManager.save(file) }
+	}
+
+	fun tick() {
+		pending?.tick()
+		val mc = Minecraft.getInstance()
+		if (open && (!NativeUi.isAvailable() || isBlocked(mc))) setOpen(false)
+		if (!canUseHotkeys(mc)) hotkeys.reset()
+	}
+
+	fun shutdown() {
+		hotkeys.reset()
+		pending?.flush()
+		focus.setOpen(false)
+		lastSchemaVersion = -1L
+		NativeUi.shutdown()
 	}
 
 	fun isOpen(): Boolean = open
@@ -25,26 +52,36 @@ object GuiController {
 	}
 
 	private fun canOpen(): Boolean {
-		val mc = Minecraft.getInstance() ?: return false
+		val mc = Minecraft.getInstance()
 		if (!NativeUi.isAvailable()) return false
-		if (mc.level == null || mc.player == null) return false
-		return !isBlocked(mc)
+		return !isBlocked(mc) && isFocused(mc.window)
 	}
 
-	private fun isBlocked(mc: Minecraft): Boolean {
-		return try {
-			if (mc.gui.screen() != null) return true
-			if (!mc.isWindowActive()) return true
-			val window = mc.window.handle()
-			GLFW.glfwGetWindowAttrib(window, GLFW.GLFW_ICONIFIED) != 0
-		} catch (_: Throwable) {
-			true
+	private fun isFocused(window: Window) = window.isFocused && !window.isIconified
+
+	private fun isBlocked(mc: Minecraft) = mc.gui.screen() != null || mc.level == null || mc.player == null
+
+	private fun canUseHotkeys(mc: Minecraft) = !open && !isBlocked(mc) && mc.gui.overlay() == null &&
+		isFocused(mc.window) && !mc.isPaused && mc.mouseHandler.isMouseGrabbed
+
+	fun updateFocus(window: Window) {
+		if (!isFocused(window)) hotkeys.reset()
+		if (!open || !focus.update(isFocused(window))) return
+		if (!focus.acceptsInput) {
+			NativeUi.cancelInput()
+			pending?.flush()
 		}
 	}
 
+	fun onAutoPause(): Boolean = focus.requestAutoPause()
+
+	fun pausesWorld(): Boolean = focus.paused
+
+	private fun acceptsInput(): Boolean = focus.acceptsInput && !guardBlocked()
+
 	private fun guardBlocked(): Boolean {
 		if (!open) return false
-		val mc = Minecraft.getInstance() ?: return false
+		val mc = Minecraft.getInstance()
 		if (!isBlocked(mc)) return false
 		setOpen(false)
 		return true
@@ -52,104 +89,93 @@ object GuiController {
 
 	fun setOpen(value: Boolean) {
 		if (open == value) return
-		open = value
+		focus.setOpen(value)
+		if (!value) pending?.flush()
 		NativeUi.setOpen(value)
-		val mc = Minecraft.getInstance() ?: return
+		val mc = Minecraft.getInstance()
 		try {
 			if (value) {
+				hotkeys.reset()
+				AutoClickerService.stop()
+				KeyMapping.releaseAll()
 				mc.mouseHandler.releaseMouse()
-			} else if (mc.gui.screen() == null && !isBlocked(mc)) {
+			} else if (isFocused(mc.window) && !isBlocked(mc)) {
 				mc.mouseHandler.grabMouse()
 			}
-		} catch (_: Throwable) {
+		} catch (error: RuntimeException) {
+			UiErrors.report("mouse capture", error)
 		}
 	}
 
-	fun renderOverlay(image: Long, width: Int, height: Int, format: Int) {
-		if (!NativeUi.isAvailable() || image == 0L || width <= 0 || height <= 0) return
-		val mc = Minecraft.getInstance() ?: return
-		if (open && isBlocked(mc)) setOpen(false)
-		if (ModuleRegistry.version != lastSchemaVersion) {
-			lastSchemaVersion = ModuleRegistry.version
-			NativeUi.syncSchema(ModuleRegistry.toSchemaJson())
-		}
-		val mouse = cursorPosition(mc, width, height)
-		val events = NativeUi.renderFrame(image, width, height, format, mouse.first, mouse.second)
-		if (events.isNotEmpty()) handleEvents(events)
+	fun renderOverlay(image: Long, width: Int, height: Int, format: Int, wait: LongBuffer) {
+		if (image == 0L || !wait.isDirect || wait.isReadOnly || wait.position() != 0 || wait.remaining() != 1) return
+		render(width, height) { x, y -> NativeUi.renderFrame(image, width, height, format, x, y, wait) }
 	}
 
 	fun renderOverlayOpenGl(width: Int, height: Int) {
-		if (!NativeUi.isAvailable() || width <= 0 || height <= 0) return
-		val mc = Minecraft.getInstance() ?: return
-		if (open && isBlocked(mc)) setOpen(false)
+		render(width, height) { x, y -> NativeUi.renderOpenGlFrame(width, height, x, y) }
+	}
+
+	private inline fun render(width: Int, height: Int, draw: (Float, Float) -> String) {
+		if (!open || width <= 0 || height <= 0) return
+		if (!NativeUi.isAvailable() || isBlocked(Minecraft.getInstance())) {
+			setOpen(false)
+			return
+		}
+		val mc = Minecraft.getInstance()
 		syncSchema()
-		val mouse = cursorPosition(mc, width, height)
-		val events = NativeUi.renderOpenGlFrame(width, height, mouse.first, mouse.second)
+		val mouse = if (focus.acceptsInput) cursorPosition(mc, width, height) else inactiveCursor
+		val events = draw(mouse.first, mouse.second)
 		if (events.isNotEmpty()) handleEvents(events)
+		if (!NativeUi.isAvailable()) setOpen(false)
 	}
 
 	private fun syncSchema() {
-		if (ModuleRegistry.version != lastSchemaVersion) {
-			lastSchemaVersion = ModuleRegistry.version
-			NativeUi.syncSchema(ModuleRegistry.toSchemaJson())
-		}
+		val version = ModuleRegistry.version
+		if (version == lastSchemaVersion) return
+		if (NativeUi.syncSchema(ModuleRegistry.toSchemaJson())) lastSchemaVersion = version
 	}
 
-	private fun cursorPosition(mc: Minecraft, width: Int, height: Int): Pair<Float, Float> {
+	private fun cursorPosition(mc: Minecraft, width: Int = 1, height: Int = 1): Pair<Float, Float> {
 		return try {
 			val window = mc.window
 			MemoryStack.stackPush().use { stack ->
 				val x = stack.mallocDouble(1)
 				val y = stack.mallocDouble(1)
 				GLFW.glfwGetCursorPos(window.handle(), x, y)
-				val windowWidth = window.width.coerceAtLeast(1)
-				val windowHeight = window.height.coerceAtLeast(1)
+				val windowWidth = window.screenWidth.coerceAtLeast(1)
+				val windowHeight = window.screenHeight.coerceAtLeast(1)
 				Pair(
 					(x.get(0) * width / windowWidth).toFloat(),
 					(y.get(0) * height / windowHeight).toFloat(),
 				)
 			}
-		} catch (_: Throwable) {
+		} catch (error: RuntimeException) {
+			UiErrors.report("cursor position", error)
 			Pair(0f, 0f)
 		}
 	}
 
 	private fun handleEvents(events: String) {
-		var changed = false
-		for (line in events.split('\n')) {
-			if (line.isEmpty()) continue
-			val parts = line.split('|')
-			when (parts[0]) {
-				"toggle" -> if (parts.size >= 4) {
-					if (ModuleRegistry.setEnabled(parts[1], parts[3] == "1")) changed = true
-				}
-				"value" -> if (parts.size >= 4) {
-					val raw: Any = when {
-						parts[3] == "true" -> true
-						parts[3] == "false" -> false
-						else -> parts[3].toDoubleOrNull() ?: parts[3].toIntOrNull() ?: parts[3]
-					}
-					if (ModuleRegistry.setValue(parts[1], parts[2], raw)) changed = true
-				}
-				"close" -> setOpen(false)
-			}
-		}
-		if (changed) {
-			configFile?.let { ConfigManager.save(it) }
+		if (MenuEvents.apply(events) { setOpen(false) }) {
+			pending?.changed()
+			if (!open) pending?.flush()
 		}
 	}
 
 	fun onMouseButton(button: Int, pressed: Boolean) {
-		if (!open || guardBlocked()) return
-		NativeUi.onMouseButton(button, pressed)
+		if (!acceptsInput()) return
+		val (x, y) = cursorPosition(Minecraft.getInstance())
+		NativeUi.onMouseButton(button, pressed, x, y)
 	}
 
 	fun onScroll(delta: Double) {
-		if (!open || guardBlocked()) return
+		if (!acceptsInput()) return
 		NativeUi.onScroll(delta)
 	}
 
 	fun onKey(key: Int, action: Int): Boolean {
+		if (open && !focus.acceptsInput) return true
 		if (key == GLFW.GLFW_KEY_RIGHT_SHIFT && action == GLFW.GLFW_PRESS) {
 			if (open) {
 				setOpen(false)
@@ -159,14 +185,18 @@ object GuiController {
 			setOpen(true)
 			return true
 		}
-		if (!open) return false
+		if (!open) {
+			if (action == GLFW.GLFW_RELEASE) return hotkeys.release(key)
+			if (action == GLFW.GLFW_REPEAT) return hotkeys.isPressed(key)
+			return action == GLFW.GLFW_PRESS && canUseHotkeys(Minecraft.getInstance()) && hotkeys.press(key)
+		}
 		if (guardBlocked()) return false
 		NativeUi.onKey(key, action)
 		return true
 	}
 
 	fun onChar(codePoint: Int) {
-		if (!open || guardBlocked()) return
+		if (!acceptsInput()) return
 		NativeUi.onChar(codePoint)
 	}
 }

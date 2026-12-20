@@ -1,183 +1,110 @@
 package com.hydraaddons.nativebridge
 
 import com.hydraaddons.HydraAddons
+import org.lwjgl.vulkan.VK10.VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT
+import org.lwjgl.vulkan.VkSwapchainCreateInfoKHR
 import org.slf4j.LoggerFactory
-import java.io.File
-import java.nio.file.Files
+import java.nio.LongBuffer
 
 object NativeUi {
 	private val LOGGER = LoggerFactory.getLogger(HydraAddons.MOD_ID)
-	private var loaded = false
-	private var available = false
-	private var nativeDevice = 0L
+	@Volatile private var initialized = false
+	@Volatile private var surfaceReady = true
+	@Volatile private var failed = false
 
-	@Volatile
-	private var initialized = false
+	fun isAvailable(): Boolean = initialized && !failed && surfaceReady
 
-	@Volatile
-	private var pendingOpen = false
-
-	fun isAvailable(): Boolean = available
-
-	private fun ensureLoaded(): Boolean {
-		if (loaded) return available
-		loaded = true
+	private inline fun <T> guarded(operation: String, fallback: T, action: () -> T): T {
 		try {
-			val dllFile = extractResource("/assets/hydraaddons/native/hydraaddons_native.dll", "hydraaddons_native.dll")
-			System.load(dllFile.absolutePath)
-			available = true
-		} catch (error: Throwable) {
-			LOGGER.warn("Native UI library is not available: {}", error.message)
-			available = false
+			return action()
+		} catch (error: Exception) {
+			disable(operation, error)
+		} catch (error: LinkageError) {
+			disable(operation, error)
 		}
-		return available
+		return fallback
 	}
 
-	private fun extractResource(resourcePath: String, fileName: String): File {
-		val dir = File(System.getProperty("java.io.tmpdir"), "hydraaddons-native")
-		dir.mkdirs()
-		val target = File(dir, fileName)
-		val stream = NativeUi::class.java.getResourceAsStream(resourcePath)
-			?: throw IllegalStateException("Missing resource $resourcePath")
-		stream.use { input ->
-			Files.write(target.toPath(), input.readAllBytes())
-		}
-		return target
+	private fun disable(operation: String, error: Throwable) {
+		failed = true
+		LOGGER.warn("Native UI disabled during $operation", error)
 	}
 
-	fun initialize(instance: Long, physicalDevice: Long, device: Long, queueFamily: Int, queue: Long) {
-		if (!ensureLoaded()) return
-		synchronized(this) {
-			if (initialized) return
-			try {
-				val fontDir = extractFonts()
-				initNative(instance, physicalDevice, device, queueFamily, queue, fontDir.absolutePath)
-				nativeDevice = device
-				initialized = true
-				if (pendingOpen) setOpenNative(true)
-			} catch (error: Throwable) {
-				LOGGER.warn("Native UI init failed: {}", error.message)
-				available = false
-			}
+	@Synchronized
+	private fun start(init: (String) -> Unit) {
+		if (initialized || !NativeLibrary.ensureLoaded()) return
+		failed = false
+		surfaceReady = true
+		guarded("startup", Unit) {
+			init(NativeLibrary.extractFonts().absolutePath)
+			initialized = true
 		}
 	}
 
-	private fun extractFonts(): File {
-		val dir = File(System.getProperty("java.io.tmpdir"), "hydraaddons-native/fonts")
-		dir.mkdirs()
-		for (name in listOf("Inter-Regular.ttf", "Inter-SemiBold.ttf")) {
-			extractResource("/assets/hydraaddons/fonts/$name", "fonts/$name")
-		}
-		return dir
+	fun initialize(instance: Long, physicalDevice: Long, device: Long, queueFamily: Int, queue: Long) =
+		start { initNative(instance, physicalDevice, device, queueFamily, queue, it) }
+
+	fun initializeOpenGl() = start { initOpenGlNative(it) }
+
+	@Synchronized
+	fun shutdown() {
+		if (!initialized) return
+		initialized = false
+		guarded("shutdown", Unit) { shutdownNative() }
+		surfaceReady = true
 	}
 
-	fun initializeOpenGl() {
-		if (!ensureLoaded()) return
-		synchronized(this) {
-			if (initialized) return
-			try {
-				val fontDir = extractFonts()
-				initOpenGlNative(fontDir.absolutePath)
-				initialized = true
-				if (pendingOpen) setOpenNative(true)
-			} catch (error: Throwable) {
-				LOGGER.warn("Native UI OpenGL init failed: {}", error.message)
-				available = false
-			}
-		}
+	fun syncSchema(json: String): Boolean = isAvailable() && guarded("schema sync", false) {
+		setSchema(json)
+		true
 	}
 
 	fun renderOpenGlFrame(width: Int, height: Int, mouseX: Float, mouseY: Float): String {
-		if (!available || !initialized) return ""
-		return try {
-			renderOpenGlNative(width, height, mouseX, mouseY) ?: ""
-		} catch (error: Throwable) {
-			LOGGER.warn("Native OpenGL render failed: {}", error.message)
-			available = false
-			""
-		}
+		if (!isAvailable()) return ""
+		return guarded("OpenGL frame", "") { renderOpenGlNative(width, height, mouseX, mouseY).orEmpty() }
 	}
 
-	fun shutdown() {
-		if (!available || !initialized) return
-		synchronized(this) {
-			try {
-				shutdownNative()
-			} catch (error: Throwable) {
-				LOGGER.warn("Native UI shutdown failed: {}", error.message)
-			}
-			initialized = false
-			nativeDevice = 0L
-		}
-	}
-
-	fun syncSchema(json: String) {
-		if (!available || !initialized) return
-		try {
-			setSchema(json)
-		} catch (error: Throwable) {
-			LOGGER.warn("Schema sync failed: {}", error.message)
-		}
-	}
-
-	fun renderFrame(image: Long, width: Int, height: Int, format: Int, mouseX: Float, mouseY: Float): String {
-		if (!available || !initialized) return ""
-		return try {
-			renderNative(image, width, height, format, mouseX, mouseY) ?: ""
-		} catch (error: Throwable) {
-			LOGGER.warn("Native render failed: {}", error.message)
-			available = false
-			""
-		}
+	fun renderFrame(image: Long, width: Int, height: Int, format: Int, mouseX: Float, mouseY: Float, wait: LongBuffer): String {
+		if (!isAvailable()) return ""
+		return guarded("Vulkan frame", "") { renderNative(image, width, height, format, mouseX, mouseY, wait).orEmpty() }
 	}
 
 	fun setOpen(open: Boolean) {
-		pendingOpen = open
-		if (!available || !initialized) return
-		try {
-			setOpenNative(open)
-		} catch (_: Throwable) {
-		}
+		if (initialized && !failed) guarded("menu visibility", Unit) { setOpenNative(open) }
 	}
 
-	fun onMouseButton(button: Int, pressed: Boolean) {
-		if (!available || !initialized) return
-		try {
-			onMouseButtonNative(button, pressed)
-		} catch (_: Throwable) {
-		}
+	fun cancelInput() {
+		if (initialized && !failed) guarded("cancel menu input", Unit) { cancelInputNative() }
+	}
+
+	fun onMouseButton(button: Int, pressed: Boolean, relativeX: Float, relativeY: Float) {
+		if (isAvailable()) guarded("mouse button", Unit) { onMouseButtonNative(button, pressed, relativeX, relativeY) }
 	}
 
 	fun onScroll(delta: Double) {
-		if (!available || !initialized) return
-		try {
-			onScrollNative(delta.toFloat())
-		} catch (_: Throwable) {
-		}
+		if (isAvailable()) guarded("mouse scroll", Unit) { onScrollNative(delta.toFloat()) }
 	}
 
 	fun onKey(key: Int, action: Int) {
-		if (!available || !initialized) return
-		try {
-			onKeyNative(key, action)
-		} catch (_: Throwable) {
-		}
+		if (isAvailable()) guarded("key input", Unit) { onKeyNative(key, action) }
 	}
 
 	fun onChar(codePoint: Int) {
-		if (!available || !initialized) return
-		try {
-			onCharNative(codePoint)
-		} catch (_: Throwable) {
+		if (isAvailable()) guarded("character input", Unit) { onCharNative(codePoint) }
+	}
+
+	fun configureSwapchain(info: VkSwapchainCreateInfoKHR, supportedUsage: Int) {
+		if (!initialized || failed) return
+		surfaceReady = supportedUsage and VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT != 0
+		if (surfaceReady) {
+			info.imageUsage(info.imageUsage() or VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT)
+		} else {
+			LOGGER.warn("HydraAddons UI unavailable on this Vulkan surface: color attachments unsupported")
 		}
 	}
 
 	fun invalidateSwapchain() {
-		if (!available || !initialized) return
-		try {
-			invalidateSwapchainNative()
-		} catch (_: Throwable) {
-		}
+		if (initialized) guarded("swapchain invalidation", Unit) { invalidateSwapchainNative() }
 	}
 
 	private external fun initNative(instance: Long, physicalDevice: Long, device: Long, queueFamily: Int, queue: Long, fontDir: String)
@@ -185,9 +112,10 @@ object NativeUi {
 	private external fun renderOpenGlNative(width: Int, height: Int, mouseX: Float, mouseY: Float): String?
 	private external fun shutdownNative()
 	private external fun setSchema(json: String)
-	private external fun renderNative(image: Long, width: Int, height: Int, format: Int, mouseX: Float, mouseY: Float): String?
+	private external fun renderNative(image: Long, width: Int, height: Int, format: Int, mouseX: Float, mouseY: Float, wait: LongBuffer): String?
 	private external fun setOpenNative(open: Boolean)
-	private external fun onMouseButtonNative(button: Int, pressed: Boolean)
+	private external fun cancelInputNative()
+	private external fun onMouseButtonNative(button: Int, pressed: Boolean, relativeX: Float, relativeY: Float)
 	private external fun onScrollNative(delta: Float)
 	private external fun onKeyNative(key: Int, action: Int)
 	private external fun onCharNative(codePoint: Int)

@@ -1,5 +1,6 @@
 package com.hydraaddons.mixin;
 
+import com.hydraaddons.gui.UiErrors;
 import com.hydraaddons.slayer.SlayerFocusService;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.extract.LevelExtractor;
@@ -17,7 +18,8 @@ public class LevelExtractorMixin {
 			if (SlayerFocusService.INSTANCE.shouldHideEntity(entity)) {
 				callback.setReturnValue(false);
 			}
-		} catch (Throwable ignored) {
+		} catch (RuntimeException | LinkageError error) {
+			UiErrors.report("hideEntities", error);
 		}
 	}
 }

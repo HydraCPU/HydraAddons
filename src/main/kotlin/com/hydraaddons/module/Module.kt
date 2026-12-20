@@ -5,6 +5,8 @@ interface Module {
 	val name: String
 	val description: String
 	val category: Category
+	val section: String?
+	val settingsOnly: Boolean
 	val defaultEnabled: Boolean
 	val settings: List<SettingSpec>
 }
@@ -16,10 +18,18 @@ data class GenericModule(
 	override val category: Category,
 	override val defaultEnabled: Boolean,
 	override val settings: List<SettingSpec>,
+	override val section: String? = null,
+	override val settingsOnly: Boolean = false,
 ) : Module
 
 class ModuleState(val module: Module) {
-	var enabled: Boolean = module.defaultEnabled
+	val enabled: Boolean get() = configuredEnabled || held
+	internal var held = false
+	var configuredEnabled: Boolean = module.defaultEnabled
+		private set
+	var bindKey = 0
+		private set
+	var holdBind = false
 		private set
 
 	private val values: MutableMap<String, Any> = module.settings.associate { it.id to SpecDefaults.value(it) }.toMutableMap()
@@ -30,10 +40,20 @@ class ModuleState(val module: Module) {
 
 	fun number(id: String): Double = (value(id) as? Number)?.toDouble() ?: 0.0
 
+	fun range(id: String): IntRange = value(id) as IntRange
+
 	fun int(id: String): Int = (value(id) as? Number)?.toInt() ?: 0
 
 	fun setEnabled(next: Boolean) {
-		enabled = next
+		configuredEnabled = !module.settingsOnly && next
+	}
+
+	fun bind(key: Int, hold: Boolean): Boolean {
+		if (module.settingsOnly || key < 0 || (bindKey == key && holdBind == hold)) return false
+		held = false
+		bindKey = key
+		holdBind = hold
+		return true
 	}
 
 	fun setValue(id: String, raw: Any): Boolean {
@@ -45,7 +65,7 @@ class ModuleState(val module: Module) {
 	}
 
 	fun load(enabled: Boolean, stored: Map<String, Any>) {
-		this.enabled = enabled
+		setEnabled(enabled)
 		for (spec in module.settings) {
 			val raw = stored[spec.id] ?: continue
 			values[spec.id] = SpecDefaults.clamp(spec, raw)

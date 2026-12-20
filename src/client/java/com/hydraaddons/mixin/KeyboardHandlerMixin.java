@@ -1,6 +1,8 @@
 package com.hydraaddons.mixin;
 
+import com.hydraaddons.combat.AutoClickerService;
 import com.hydraaddons.gui.GuiController;
+import com.hydraaddons.gui.UiErrors;
 import net.minecraft.client.KeyboardHandler;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
@@ -14,10 +16,11 @@ public class KeyboardHandlerMixin {
 	@Inject(method = "keyPress", at = @At("HEAD"), cancellable = true)
 	private void hydraaddons_keyPress(long window, int action, KeyEvent event, CallbackInfo callback) {
 		try {
-			if (GuiController.INSTANCE.onKey(event.input(), action)) {
+			if (GuiController.INSTANCE.onKey(event.input(), action) || AutoClickerService.INSTANCE.onKey(event, action)) {
 				callback.cancel();
 			}
-		} catch (Throwable ignored) {
+		} catch (RuntimeException | LinkageError error) {
+			UiErrors.report("keyPress", error);
 		}
 	}
 
@@ -26,7 +29,8 @@ public class KeyboardHandlerMixin {
 		if (!GuiController.INSTANCE.isOpen()) return;
 		try {
 			GuiController.INSTANCE.onChar(event.codepoint());
-		} catch (Throwable ignored) {
+		} catch (RuntimeException | LinkageError error) {
+			UiErrors.report("charTyped", error);
 		}
 		if (GuiController.INSTANCE.isOpen()) {
 			callback.cancel();

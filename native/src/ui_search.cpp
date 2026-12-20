@@ -1,0 +1,112 @@
+#include "ui_layout.h"
+#include <algorithm>
+#include <cctype>
+
+namespace hydra {
+
+static std::string normalize(const std::string& value) {
+	std::string result;
+	for (unsigned char ch : value) {
+		if (std::isspace(ch) || ch == '_' || ch == '-') continue;
+		result += static_cast<char>(std::tolower(ch));
+	}
+	return result;
+}
+
+void ModuleSearch::setQuery(const std::string& value) {
+	query = normalize(value);
+}
+
+void ModuleSearch::reset() {
+	text[0] = 0;
+	query.clear();
+	focused = false;
+	++revision;
+}
+
+bool ModuleSearch::matches(const ModuleUi& module) const {
+	return normalize(module.name).find(query) != std::string::npos ||
+		   normalize(module.id).find(query) != std::string::npos;
+}
+
+static void searchHint(MenuFrame& frame, ImVec2 min, ImVec2 max) {
+	const float s = frame.scale;
+	const float mid = (min.y + max.y) * 0.5f;
+	const float x = max.x - 52 * s;
+	frame.drawList->AddRect(ImVec2(x, mid - 9 * s), ImVec2(max.x - 6 * s, mid + 9 * s),
+							frame.borderStrong, 4 * s);
+	drawCenteredText(frame.drawList, frame.regular, std::round(10.f * s), ImVec2(x + 5 * s, mid),
+					 frame.textMuted, "Ctrl+K");
+}
+
+float drawSearch(MenuFrame& frame, float right, float width) {
+	auto& search = frame.state.search;
+	const float s = frame.scale;
+	const float mid = frame.headerCenter;
+	const float left = right - std::min(236 * s, width * 0.48f);
+	const ImVec2 min(left, mid - 15 * s);
+	const ImVec2 max(right, mid + 15 * s);
+	const bool over = inRect(frame.mouse, min, max);
+	const bool shortcut = frame.io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_K, false) &&
+						  frame.state.captureModule.empty();
+	const bool clear = search.text[0] && over && frame.mouse.x >= right - 26 * s;
+	const bool clicked = frame.clickedLeft && over && !frame.clickConsumed;
+	if (clicked) frame.clickConsumed = true;
+	if (clicked && clear) {
+		search.reset();
+		frame.state.setPanel("");
+	}
+
+	const float emphasis = frame.state.anim("search", search.focused || shortcut ? 1.f : over ? 0.45f : 0.f,
+										   kAnimFast, frame.deltaTime);
+	frame.drawList->AddRectFilled(min, max, rgba(255, 255, 255, (9 + emphasis * 6) * frame.alpha), 8 * s);
+	frame.drawList->AddRect(min, max, mixColor(frame.borderStrong, frame.textMuted, emphasis), 8 * s);
+	const ImVec2 lens(left + 14 * s, mid - s);
+	frame.drawList->AddCircle(lens, 4.5f * s, frame.textMuted, 20, 1.4f * s);
+	frame.drawList->AddLine(ImVec2(lens.x + 3 * s, lens.y + 3 * s),
+							ImVec2(lens.x + 7 * s, lens.y + 7 * s), frame.textMuted, 1.5f * s);
+
+	ImGui::PushID(static_cast<int>(search.revision));
+	ImGui::PushFont(frame.regular, frame.labelSize);
+	ImGui::PushStyleColor(ImGuiCol_FrameBg, 0u);
+	ImGui::PushStyleColor(ImGuiCol_Text, frame.textWhite);
+	ImGui::PushStyleColor(ImGuiCol_TextSelectedBg, rgba(255, 255, 255, 52 * frame.alpha));
+	ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0, 3 * s));
+	ImGui::SetCursorScreenPos(ImVec2(left + 28 * s, mid - ImGui::GetFrameHeight() * 0.5f));
+	ImGui::SetNextItemWidth(right - left - 56 * s);
+	if (shortcut || (clicked && !clear && !search.focused)) ImGui::SetKeyboardFocusHere();
+	const bool enter = ImGui::InputText("##moduleSearch", search.text, sizeof(search.text),
+										ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll);
+	search.focused = ImGui::IsItemActive();
+	const bool edited = ImGui::IsItemEdited();
+	ImGui::PopStyleVar();
+	ImGui::PopStyleColor(3);
+	ImGui::PopFont();
+	ImGui::PopID();
+
+	if (edited) {
+		search.setQuery(search.text);
+		frame.state.setPanel("");
+	}
+	if (enter && search.filtering()) {
+		for (const auto& module : frame.state.modules) {
+			if (!frame.state.matchesSection(module)) continue;
+			if (!module.settings.empty()) frame.state.setPanel(module.id);
+			break;
+		}
+	}
+	if (search.text[0]) {
+		const auto color = clear ? frame.textWhite : frame.textMuted;
+		for (float sign : {-1.f, 1.f}) {
+			frame.drawList->AddLine(ImVec2(right - 17 * s, mid - sign * 3 * s),
+									ImVec2(right - 11 * s, mid + sign * 3 * s), color, 1.4f * s);
+		}
+	} else if (!search.focused) {
+		drawCenteredText(frame.drawList, frame.regular, frame.labelSize, ImVec2(left + 28 * s, mid),
+						 frame.textMuted, "Search modules");
+		searchHint(frame, min, max);
+	}
+	return left;
+}
+
+}

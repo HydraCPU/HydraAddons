@@ -3,6 +3,7 @@ package com.hydraaddons.module
 enum class SettingType {
 	TOGGLE,
 	SLIDER,
+	RANGE,
 	DROPDOWN,
 	KEYBIND,
 }
@@ -24,6 +25,26 @@ sealed class SettingSpec(
 		val unit: String = "",
 	) : SettingSpec(id, label, SettingType.SLIDER)
 
+	class Range(
+		id: String,
+		label: String,
+		val bounds: IntRange,
+		val default: IntRange,
+		val step: Int = 1,
+		val quadratic: Boolean = false,
+		val unit: String = "",
+	) : SettingSpec(id, label, SettingType.RANGE) {
+		fun normalize(raw: IntRange): IntRange {
+			fun snap(value: Int): Int {
+				val offset = value.coerceIn(bounds) - bounds.first
+				return (bounds.first + (offset + step / 2) / step * step).coerceIn(bounds)
+			}
+			val a = snap(raw.first)
+			val b = snap(raw.last)
+			return minOf(a, b)..maxOf(a, b)
+		}
+	}
+
 	class Dropdown(
 		id: String,
 		label: String,
@@ -41,12 +62,14 @@ object SpecDefaults {
 	fun value(spec: SettingSpec): Any = when (spec) {
 		is SettingSpec.Toggle -> spec.default
 		is SettingSpec.Slider -> spec.default
+		is SettingSpec.Range -> spec.default
 		is SettingSpec.Dropdown -> spec.defaultIndex
 		is SettingSpec.Keybind -> spec.defaultKey
 	}
 
 	fun clamp(spec: SettingSpec, raw: Any): Any = when (spec) {
 		is SettingSpec.Toggle -> raw as? Boolean ?: spec.default
+		is SettingSpec.Range -> spec.normalize(raw as? IntRange ?: spec.default)
 		is SettingSpec.Slider -> {
 			val number = (raw as? Number)?.toDouble() ?: spec.default
 			val snapped = if (spec.step > 0.0) Math.round((number - spec.min) / spec.step) * spec.step + spec.min else number

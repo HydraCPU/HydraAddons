@@ -2,6 +2,7 @@
 #include "bridge.h"
 
 #include <string>
+#include <exception>
 
 namespace {
 
@@ -11,6 +12,17 @@ std::string toStdString(JNIEnv* env, jstring value) {
 	std::string result = chars ? chars : "";
 	if (chars) env->ReleaseStringUTFChars(value, chars);
 	return result;
+}
+
+template<typename Render>
+jstring renderSafely(JNIEnv* env, Render render) {
+	try {
+		const auto events = render();
+		return events.empty() ? nullptr : env->NewStringUTF(events.c_str());
+	} catch (const std::exception& error) {
+		env->ThrowNew(env->FindClass("java/lang/IllegalStateException"), error.what());
+		return nullptr;
+	}
 }
 
 }
@@ -30,9 +42,7 @@ JNIEXPORT void JNICALL Java_com_hydraaddons_nativebridge_NativeUi_initOpenGlNati
 JNIEXPORT jstring JNICALL Java_com_hydraaddons_nativebridge_NativeUi_renderOpenGlNative(
 	JNIEnv* env, jobject, jint width, jint height, jfloat mouseX, jfloat mouseY
 ) {
-	const std::string events = hydra::renderOpenGlFrame(width, height, mouseX, mouseY);
-	if (events.empty()) return nullptr;
-	return env->NewStringUTF(events.c_str());
+	return renderSafely(env, [&] { return hydra::renderOpenGlFrame(width, height, mouseX, mouseY); });
 }
 
 JNIEXPORT void JNICALL Java_com_hydraaddons_nativebridge_NativeUi_shutdownNative(JNIEnv*, jobject) {
@@ -40,23 +50,38 @@ JNIEXPORT void JNICALL Java_com_hydraaddons_nativebridge_NativeUi_shutdownNative
 }
 
 JNIEXPORT void JNICALL Java_com_hydraaddons_nativebridge_NativeUi_setSchema(JNIEnv* env, jobject, jstring json) {
-	hydra::setSchema(toStdString(env, json));
+	try {
+		hydra::setSchema(toStdString(env, json));
+	} catch (const std::exception& error) {
+		env->ThrowNew(env->FindClass("java/lang/IllegalArgumentException"), error.what());
+	}
 }
 
 JNIEXPORT jstring JNICALL Java_com_hydraaddons_nativebridge_NativeUi_renderNative(
-	JNIEnv* env, jobject, jlong image, jint width, jint height, jint format, jfloat mouseX, jfloat mouseY
+	JNIEnv* env, jobject, jlong image, jint width, jint height, jint format, jfloat mouseX, jfloat mouseY, jobject waitBuffer
 ) {
-	const std::string events = hydra::renderFrame(image, width, height, format, mouseX, mouseY);
-	if (events.empty()) return nullptr;
-	return env->NewStringUTF(events.c_str());
+	auto* wait = static_cast<jlong*>(env->GetDirectBufferAddress(waitBuffer));
+	if (!wait || env->GetDirectBufferCapacity(waitBuffer) < 1 || !*wait) return nullptr;
+	return renderSafely(env, [&] {
+		long long signal = *wait;
+		auto events = hydra::renderFrame(image, width, height, format, mouseX, mouseY, signal);
+		*wait = signal;
+		return events;
+	});
 }
 
 JNIEXPORT void JNICALL Java_com_hydraaddons_nativebridge_NativeUi_setOpenNative(JNIEnv*, jobject, jboolean open) {
 	hydra::setOpen(open == JNI_TRUE);
 }
 
-JNIEXPORT void JNICALL Java_com_hydraaddons_nativebridge_NativeUi_onMouseButtonNative(JNIEnv*, jobject, jint button, jboolean pressed) {
-	hydra::onMouseButton(button, pressed == JNI_TRUE);
+JNIEXPORT void JNICALL Java_com_hydraaddons_nativebridge_NativeUi_cancelInputNative(JNIEnv*, jobject) {
+	hydra::cancelInput();
+}
+
+JNIEXPORT void JNICALL Java_com_hydraaddons_nativebridge_NativeUi_onMouseButtonNative(
+	JNIEnv*, jobject, jint button, jboolean pressed, jfloat relativeX, jfloat relativeY
+) {
+	hydra::onMouseButton(button, pressed == JNI_TRUE, relativeX, relativeY);
 }
 
 JNIEXPORT void JNICALL Java_com_hydraaddons_nativebridge_NativeUi_onScrollNative(JNIEnv*, jobject, jfloat delta) {

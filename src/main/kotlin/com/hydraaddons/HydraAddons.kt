@@ -1,7 +1,6 @@
 package com.hydraaddons
 
 import com.hydraaddons.config.ConfigManager
-import com.hydraaddons.module.ModuleRegistry
 import net.fabricmc.api.ModInitializer
 import net.fabricmc.loader.api.FabricLoader
 import org.slf4j.LoggerFactory
@@ -13,9 +12,7 @@ object HydraAddons : ModInitializer {
 
 	override fun onInitialize() {
 		val configFile = FabricLoader.getInstance().configDir.resolve("hydraaddons.json").toFile()
-		ConfigManager.load(configFile)
-		ConfigManager.save(configFile)
-		ModuleRegistry.markChanged()
+		ConfigManager.initialize(configFile)
 		LOGGER.info("HydraAddons initialized")
 	}
 }

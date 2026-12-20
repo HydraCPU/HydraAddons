@@ -11,55 +11,49 @@ import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.scores.DisplaySlot
 
 object SlayerFocusService {
-	fun shouldHideEntity(entity: Entity): Boolean {
-		val mc = Minecraft.getInstance() ?: return false
-		val state = ModuleRegistry.state(SlayerFocusModule.ID) ?: return false
-		if (!state.enabled) return false
-		val player = mc.player ?: return false
-		if (entity === player || entity is LocalPlayer) return false
+	@Volatile private var snapshot: SlayerSnapshot? = null
 
+	fun tick(mc: Minecraft) {
+		snapshot = null
+		val state = ModuleRegistry.state(SlayerFocusModule.ID) ?: return
+		if (!state.enabled || mc.player == null) return
+		val level = mc.level ?: return
+		val scoreboard = mc.connection?.scoreboard() ?: return
+		val objective = scoreboard.getDisplayObjective(DisplaySlot.SIDEBAR)
+		val sidebar = if (objective == null) emptyList() else scoreboard.listPlayerScores(objective)
+			.sortedByDescending { it.value() }
+			.map { it.display()?.string ?: it.owner() }
+		val overlay = mc.gui.hud.bossOverlay as? BossHealthOverlayAccessor
+		val bars = overlay?.hydraaddons_getEvents()?.values?.map { it.name.string }.orEmpty()
+		snapshot = SlayerSnapshot.create(settingsOf(state), sidebar, bars) {
+			level.players().map { it.scoreboardName }
+		}
+	}
+
+	fun shouldHideEntity(entity: Entity): Boolean {
+		val active = snapshot ?: return false
+		val mc = Minecraft.getInstance()
+		val player = mc.player ?: return false
+		if (entity is LocalPlayer || entity.level() !== mc.level) return false
 		val kind = classify(entity)
 		if (kind == EntityKind.OTHER) return false
-
-		val settings = settingsOf(state)
-		val customName = entity.customName?.string
-		if (kind == EntityKind.MOB && customName != null && SlayerNames.isSlayerBossName(customName)) return false
-
+		val settings = active.settings
+		val name = if (kind == EntityKind.MOB) entity.customName?.string else null
+		if (name != null && SlayerNames.isSlayerBossName(name)) return false
 		val info = EntityInfo(
 			kind = kind,
-			customName = customName,
-			isPartyMember = kind == EntityKind.PLAYER && isPartyMember(mc, player.scoreboardName, entity.scoreboardName),
-			isMiniboss = kind == EntityKind.MOB && SlayerNames.isMiniboss(customName),
+			customName = name,
+			isPartyMember = kind == EntityKind.PLAYER && settings.hidePlayers && settings.keepPartyVisible &&
+				(entity.scoreboardName in active.party || sameTeam(mc, player.scoreboardName, entity.scoreboardName)),
+			isMiniboss = settings.keepMinibossesVisible && SlayerNames.isMiniboss(name),
 		)
-		if (!SlayerVisibilityPolicy.shouldHide(info, bossAlive = true, settings = settings)) return false
-
-		return SlayerVisibilityPolicy.shouldHide(info, bossAlive = isBossAlive(mc), settings = settings)
+		return SlayerVisibilityPolicy.shouldHide(info, bossAlive = true, settings)
 	}
 
-	fun isBossAlive(mc: Minecraft): Boolean {
-		val sidebar = sidebarLines(mc)
-		val bossBars = try {
-			mc.gui.hud.bossOverlay?.let { overlay ->
-				val events = (overlay as BossHealthOverlayAccessor).hydraaddons_getEvents()
-				events.values.map { it.name.string }
-			} ?: emptyList()
-		} catch (_: Throwable) {
-			emptyList()
-		}
-		return SlayerBossDetector.isBossAlive(sidebar, bossBars)
-	}
-
-	fun sidebarLines(mc: Minecraft): List<String> {
-		return try {
-			val connection = mc.connection ?: return emptyList()
-			val scoreboard = connection.scoreboard() ?: return emptyList()
-			val objective = scoreboard.getDisplayObjective(DisplaySlot.SIDEBAR) ?: return emptyList()
-			scoreboard.listPlayerScores(objective)
-				.sortedByDescending { it.value() }
-				.map { entry -> entry.display()?.string ?: entry.owner() }
-		} catch (_: Throwable) {
-			emptyList()
-		}
+	private fun sameTeam(mc: Minecraft, local: String, other: String): Boolean {
+		val scoreboard = mc.connection?.scoreboard() ?: return false
+		val team = scoreboard.getPlayerTeam(local) ?: return false
+		return team === scoreboard.getPlayerTeam(other)
 	}
 
 	private fun classify(entity: Entity): EntityKind = when {
@@ -67,19 +61,6 @@ object SlayerFocusService {
 		entity is AbstractClientPlayer -> EntityKind.PLAYER
 		entity is Mob -> EntityKind.MOB
 		else -> EntityKind.OTHER
-	}
-
-	private fun isPartyMember(mc: Minecraft, localName: String, otherName: String): Boolean {
-		if (localName.isEmpty() || otherName.isEmpty()) return false
-		val connection = mc.connection ?: return false
-		val scoreboard = connection.scoreboard() ?: return false
-		val localTeam = scoreboard.getPlayerTeam(localName)
-		if (localTeam != null && localTeam === scoreboard.getPlayerTeam(otherName)) return true
-
-		val level = mc.level ?: return false
-		val onlineNames = level.players().map { it.scoreboardName }
-		val party = SlayerNames.extractPartyMembers(sidebarLines(mc), onlineNames)
-		return party.any { it.equals(otherName, ignoreCase = true) }
 	}
 
 	private fun settingsOf(state: com.hydraaddons.module.ModuleState): SlayerFocusSettings = SlayerFocusSettings(

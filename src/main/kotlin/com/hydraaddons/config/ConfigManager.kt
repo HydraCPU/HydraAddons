@@ -1,68 +1,62 @@
 package com.hydraaddons.config
 
-import com.google.gson.GsonBuilder
-import com.google.gson.JsonObject
-import com.google.gson.JsonParser
 import com.hydraaddons.module.ModuleRegistry
 import org.slf4j.LoggerFactory
 import java.io.File
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 
 object ConfigManager {
-	private val LOGGER = LoggerFactory.getLogger("hydraaddons")
-	private val GSON = GsonBuilder().setPrettyPrinting().create()
+	private val logger = LoggerFactory.getLogger("hydraaddons")
+	private var unreadable: File? = null
 
-	fun load(file: File) {
-		if (!file.isFile) return
-		try {
-			val root = JsonParser.parseString(file.readText()).asJsonObject
-			val modules = root.getAsJsonObject("modules") ?: return
-			for (state in ModuleRegistry.allStates()) {
-				val moduleJson = modules.getAsJsonObject(state.module.id) ?: continue
-				val enabled = moduleJson.get("enabled")?.asBoolean ?: state.module.defaultEnabled
-				val stored = mutableMapOf<String, Any>()
-				val settings = moduleJson.getAsJsonObject("settings")
-				if (settings != null) {
-					for ((key, value) in settings.entrySet()) {
-						val primitive = value.asJsonPrimitive
-						when {
-							primitive.isBoolean -> stored[key] = primitive.asBoolean
-							primitive.isNumber -> stored[key] = primitive.asNumber
-							primitive.isString -> stored[key] = primitive.asString
-						}
-					}
-				}
-				state.load(enabled, stored)
+	fun initialize(file: File): Boolean = if (file.exists()) load(file) else save(file)
+
+	fun load(file: File): Boolean {
+		if (!file.isFile) return false
+		return try {
+			val updates = ConfigJson.decode(file.readText())
+			for ((state, saved) in updates) {
+				state.load(saved.enabled, saved.snapshot())
+				state.bind(saved.bindKey, saved.holdBind)
 			}
 			ModuleRegistry.markChanged()
+			if (unreadable == file) unreadable = null
+			true
 		} catch (error: Exception) {
-			LOGGER.warn("Failed to read config: {}", error.message)
+			unreadable = file
+			logger.warn("Cannot read {}. Original settings kept on disk", file, error)
+			false
 		}
 	}
 
-	fun save(file: File) {
-		try {
-			val root = JsonObject()
-			val modules = JsonObject()
-			for (state in ModuleRegistry.allStates()) {
-				val moduleJson = JsonObject()
-				moduleJson.addProperty("enabled", state.enabled)
-				val settings = JsonObject()
-				for (spec in state.module.settings) {
-					val value = state.snapshot()[spec.id]
-					when (value) {
-						is Boolean -> settings.addProperty(spec.id, value)
-						is Number -> settings.addProperty(spec.id, value)
-						is String -> settings.addProperty(spec.id, value)
-					}
-				}
-				moduleJson.add("settings", settings)
-				modules.add(state.module.id, moduleJson)
+	fun save(file: File): Boolean {
+		return try {
+			val target = file.absoluteFile.toPath()
+			Files.createDirectories(target.parent)
+			if (unreadable == file && file.exists()) {
+				val backup = target.resolveSibling("${file.name}.${System.currentTimeMillis()}.bak")
+				Files.copy(target, backup)
+				logger.warn("Preserved unreadable settings in {}", backup)
+				unreadable = null
 			}
-			root.add("modules", modules)
-			file.parentFile?.mkdirs()
-			file.writeText(GSON.toJson(root))
+			val temp = Files.createTempFile(target.parent, "hydraaddons-", ".tmp")
+			try {
+				Files.writeString(temp, ConfigJson.encode())
+				try {
+					Files.move(temp, target, ATOMIC_MOVE, REPLACE_EXISTING)
+				} catch (_: AtomicMoveNotSupportedException) {
+					Files.move(temp, target, REPLACE_EXISTING)
+				}
+			} finally {
+				Files.deleteIfExists(temp)
+			}
+			true
 		} catch (error: Exception) {
-			LOGGER.warn("Failed to save config: {}", error.message)
+			logger.warn("Cannot save {}", file, error)
+			false
 		}
 	}
 }

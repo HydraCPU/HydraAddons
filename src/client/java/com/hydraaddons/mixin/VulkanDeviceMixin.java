@@ -1,5 +1,7 @@
 package com.hydraaddons.mixin;
 
+import com.hydraaddons.gui.GuiController;
+import com.hydraaddons.gui.UiErrors;
 import com.hydraaddons.nativebridge.NativeUi;
 import com.mojang.blaze3d.shaders.ShaderSource;
 import com.mojang.blaze3d.vulkan.VulkanDevice;
@@ -37,15 +39,17 @@ public class VulkanDeviceMixin {
 				queue.queueFamilyIndex(),
 				queue.vkQueue().address()
 			);
-		} catch (Throwable ignored) {
+		} catch (RuntimeException | LinkageError error) {
+			UiErrors.report("initializeNative", error);
 		}
 	}
 
 	@Inject(method = "close", at = @At("HEAD"))
 	private void hydraaddons_shutdownNative(CallbackInfo callback) {
 		try {
-			NativeUi.INSTANCE.shutdown();
-		} catch (Throwable ignored) {
+			GuiController.INSTANCE.shutdown();
+		} catch (RuntimeException | LinkageError error) {
+			UiErrors.report("shutdownNative", error);
 		}
 	}
 }

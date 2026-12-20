@@ -2,6 +2,7 @@ package com.hydraaddons.slayer
 
 object SlayerNames {
 	private val COLOR_CODE = Regex("§.")
+	private val NAME_SEPARATOR = Regex("[^A-Za-z0-9_]+")
 
 	private val SLAYER_BOSS_NAMES = listOf(
 		"revenant horror",
@@ -65,7 +66,7 @@ object SlayerNames {
 	}
 
 	private fun collectNames(line: String, known: Collection<String>, out: MutableSet<String>) {
-		val tokens = line.split(Regex("[^A-Za-z0-9_]+")).filter { it.isNotEmpty() }
+		val tokens = line.split(NAME_SEPARATOR).filter { it.isNotEmpty() }
 		for (token in tokens) {
 			val match = known.firstOrNull { it.equals(token, ignoreCase = true) }
 			if (match != null) out.add(match)
