@@ -19,28 +19,15 @@ PanelLayout::PanelLayout(MenuFrame& frame) {
 	padding = 20.0f * frame.scale;
 	contentX = min.x + padding;
 	contentWidth = width - padding * 2.0f;
-	listTop = frame.dividerY + 10.0f * frame.scale;
+	listTop = frame.dividerY + 8.0f * frame.scale;
 	listBottom = max.y - 14.0f * frame.scale;
 }
 
 static void drawHeader(MenuFrame& frame, const PanelLayout& panel, ModuleUi& module) {
-	frame.drawList->AddText(frame.semibold, 16.0f * frame.scale,
-							ImVec2(panel.contentX, frame.headerBase - 12.8f * frame.scale), frame.textWhite,
-							module.name.c_str());
+	drawCenteredText(frame.drawList, frame.semibold, 16.0f * frame.scale,
+					 ImVec2(panel.contentX, frame.headerCenter), frame.textWhite, module.name.c_str());
 
 	const ImVec2 closeCenter(panel.min.x + panel.width - 26.0f * frame.scale, frame.headerCenter);
-	if (!module.settingsOnly) {
-		const ImVec2 min(closeCenter.x - 58 * frame.scale, frame.headerCenter - 10 * frame.scale);
-		const ImVec2 max(min.x + 36 * frame.scale, min.y + 20 * frame.scale);
-		const bool over = inRect(frame.mouse, min, max);
-		const float progress = frame.state.anim("headerToggle|" + module.id, module.enabled ? 1.f : 0.f,
-												kAnimFast, frame.deltaTime);
-		drawToggle(frame.drawList, min, frame.scale, progress, over ? 1.f : 0.f, frame.alpha);
-		if (frame.clickedLeft && over && !frame.clickConsumed) {
-			frame.state.toggle(module);
-			frame.clickConsumed = true;
-		}
-	}
 	const float closeR = 9.0f * frame.scale;
 	const bool closeHovered =
 		std::hypot(frame.mouse.x - closeCenter.x, frame.mouse.y - closeCenter.y) <= closeR + 4.0f * frame.scale;
@@ -96,7 +83,7 @@ static void drawSettings(MenuFrame& frame, const PanelLayout& panel, ModuleUi& m
 	frame.state.panelScroll +=
 		(frame.state.panelScrollTarget - frame.state.panelScroll) * (1.0f - std::exp(-18.0f * frame.deltaTime));
 
-	float rowY = panel.listTop + 6.0f * frame.scale - frame.state.panelScroll;
+	float rowY = panel.listTop + 4.0f * frame.scale - frame.state.panelScroll;
 	for (auto& setting : module.settings) {
 		const float height = rowHeight(frame, setting);
 		if (rowY + height >= panel.listTop && rowY <= panel.listBottom)

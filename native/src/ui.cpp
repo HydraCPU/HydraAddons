@@ -195,6 +195,13 @@ void AppUi::frame(ImDrawList* drawList, ImVec2 origin, ImVec2 size, float deltaT
 
 	MenuFrame frame(state, drawList, regular, semibold, scale, deltaTime, alpha, winMin, winMax);
 	if (frame.clickedLeft || frame.clickedRight || frame.clickedMiddle) state.clearCapturePending();
+	const bool capturing = !state.captureModule.empty() && state.captureSetting.empty();
+	if (capturing && state.bindVisual != state.captureModule) {
+		state.bindVisual = state.captureModule;
+		state.bindPhase = 0.0f;
+	}
+	const float bindDirection = capturing ? 1.0f : -1.0f;
+	state.bindPhase = std::clamp(state.bindPhase + bindDirection * deltaTime / 0.175f, 0.0f, 1.0f);
 	drawSidebar(frame);
 	const PanelLayout panel(frame);
 	drawModules(frame, panel);

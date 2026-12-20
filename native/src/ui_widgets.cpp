@@ -5,7 +5,7 @@
 
 namespace hydra {
 
-constexpr float fieldStride = 62.f;
+constexpr float fieldStride = 65.f;
 constexpr float optionStride = 28.f;
 constexpr float optionPadding = 4.f;
 constexpr float listGap = 4.f;
@@ -50,8 +50,8 @@ static void keybind(MenuFrame& frame, const PanelLayout& panel, ModuleUi& module
 	const float labelCenter = rowY + 10.0f * frame.scale;
 	drawCenteredText(frame.drawList, frame.regular, frame.labelSize, ImVec2(panel.contentX, labelCenter),
 					 frame.textMuted, setting.label.c_str());
-	const ImVec2 boxMin(panel.contentX, rowY + 20.0f * frame.scale);
-	const ImVec2 boxMax(panel.contentX + panel.contentWidth, rowY + 48.0f * frame.scale);
+	const ImVec2 boxMin(panel.contentX, rowY + 23.0f * frame.scale);
+	const ImVec2 boxMax(panel.contentX + panel.contentWidth, rowY + 51.0f * frame.scale);
 	const bool hovered = inRect(frame.mouse, boxMin, boxMax);
 	const bool listening = frame.state.captureModule == module.id && frame.state.captureSetting == setting.id;
 	const float hoverAnim =
@@ -114,8 +114,8 @@ static void dropdown(MenuFrame& frame, const PanelLayout& panel, ModuleUi& modul
 	const bool isOpen = frame.state.openDropdown == dropdownId;
 	drawCenteredText(frame.drawList, frame.regular, frame.labelSize, ImVec2(panel.contentX, labelCenter),
 					 frame.textMuted, setting.label.c_str());
-	const ImVec2 fieldMin(panel.contentX, rowY + 20.0f * frame.scale);
-	const ImVec2 fieldMax(panel.contentX + panel.contentWidth, rowY + 48.0f * frame.scale);
+	const ImVec2 fieldMin(panel.contentX, rowY + 23.0f * frame.scale);
+	const ImVec2 fieldMax(panel.contentX + panel.contentWidth, rowY + 51.0f * frame.scale);
 	const bool hovered = inRect(frame.mouse, fieldMin, fieldMax);
 	const float hoverAnim =
 		frame.state.anim("ddhover|" + animationKey, hovered ? 1.0f : 0.0f, kAnimFast, frame.deltaTime);

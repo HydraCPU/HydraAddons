@@ -94,6 +94,8 @@ struct MenuState {
 	std::string openDropdown;
 	std::string captureModule;
 	std::string captureSetting;
+	std::string bindVisual;
+	float bindPhase = 0.0f;
 	int pendingAlt = 0;
 	bool openRequested = false;
 

@@ -104,9 +104,16 @@ static void drawBindIcon(MenuFrame& frame, ImVec2 center, ImU32 color) {
 	}
 }
 
+static ImU32 withAlpha(ImU32 color, float factor) {
+	const auto alpha = static_cast<float>((color & IM_COL32_A_MASK) >> IM_COL32_A_SHIFT) *
+					   std::clamp(factor, 0.0f, 1.0f);
+	return (color & ~IM_COL32_A_MASK) | (static_cast<ImU32>(alpha + 0.5f) << IM_COL32_A_SHIFT);
+}
+
 static float drawModuleBind(MenuFrame& frame, ModuleUi& module, ImVec2 toggleMin, bool visible) {
 	const bool listening = frame.state.captureModule == module.id && frame.state.captureSetting.empty();
-	if (module.settingsOnly || (!visible && !listening && !module.bindKey)) return toggleMin.x;
+	const bool capturing = frame.state.bindVisual == module.id && frame.state.bindPhase > 0.0f;
+	if (module.settingsOnly || (!visible && !listening && !capturing && !module.bindKey)) return toggleMin.x;
 
 	const bool showKey = !listening && module.bindKey != 0;
 	const std::string label = showKey ? glfwKeyName(module.bindKey) : "";
@@ -119,19 +126,35 @@ static float drawModuleBind(MenuFrame& frame, ModuleUi& module, ImVec2 toggleMin
 	const ImVec2 center((min.x + max.x) * 0.5f, (min.y + max.y) * 0.5f);
 	const bool hovered = inRect(frame.mouse, min, max);
 	const float radius = 5.0f * frame.scale;
-	const auto ink = hovered || listening ? frame.textWhite : frame.textMuted;
+	const float capture = capturing ? easeOutCubic(frame.state.bindPhase) : 0.0f;
+	const float base = 1.0f - capture;
+	const auto ink = withAlpha(hovered || listening ? frame.textWhite : frame.textMuted, base);
 	frame.drawList->AddRectFilled(min, max, rgba(255, 255, 255, (hovered ? 22 : 10) * frame.alpha), radius);
-	if (showKey || listening) frame.drawList->AddRect(min, max, listening ? frame.textMuted : frame.borderStrong, radius);
-	if (listening) {
+	const float borderAlpha = listening ? capture : showKey ? base : capture;
+	if (borderAlpha > 0.01f)
+		frame.drawList->AddRect(min, max, withAlpha(listening ? frame.textMuted : frame.borderStrong, borderAlpha), radius);
+	const int captureFirst = frame.drawList->VtxBuffer.Size;
+	if (capturing) {
 		for (int i = -1; i <= 1; ++i) {
 			const auto dot = ImVec2(center.x + i * 4.5f * frame.scale, center.y);
 			const float pulse = 0.7f + 0.3f * std::sin(ImGui::GetTime() * 7.0 - i);
-			frame.drawList->AddCircleFilled(dot, 1.5f * frame.scale, rgba(255, 255, 255, 255 * pulse * frame.alpha));
+			frame.drawList->AddCircleFilled(dot, 1.5f * frame.scale,
+											rgba(255, 255, 255, 255 * pulse * capture * frame.alpha));
 		}
-	} else if (showKey) {
-		drawCenteredText(frame.drawList, frame.regular, size, ImVec2(center.x - textWidth * 0.5f, center.y), ink, label.c_str());
-	} else {
-		drawBindIcon(frame, center, ink);
+		const float dotScale = 0.95f + 0.05f * capture;
+		for (int i = captureFirst; i < frame.drawList->VtxBuffer.Size; ++i) {
+			auto& v = frame.drawList->VtxBuffer[i];
+			v.pos.x = center.x + (v.pos.x - center.x) * dotScale;
+			v.pos.y = center.y + (v.pos.y - center.y) * dotScale;
+		}
+	}
+	if (base > 0.01f) {
+		if (showKey) {
+			drawCenteredText(frame.drawList, frame.regular, size, ImVec2(center.x - textWidth * 0.5f, center.y), ink,
+							 label.c_str());
+		} else {
+			drawBindIcon(frame, center, ink);
+		}
 	}
 	if (module.holdBind && !listening) {
 		const float y = max.y - 2.5f * frame.scale;
