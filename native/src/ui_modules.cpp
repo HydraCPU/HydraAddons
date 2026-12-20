@@ -115,11 +115,12 @@ static float drawModuleBind(MenuFrame& frame, ModuleUi& module, ImVec2 toggleMin
 	const bool capturing = frame.state.bindVisual == module.id && frame.state.bindPhase > 0.0f;
 	if (module.settingsOnly || (!visible && !listening && !capturing && !module.bindKey)) return toggleMin.x;
 
-	const bool showKey = !listening && module.bindKey != 0;
-	const std::string label = showKey ? glfwKeyName(module.bindKey) : "";
+	const bool hasKey = module.bindKey != 0;
+	const std::string label = hasKey ? glfwKeyName(module.bindKey) : "";
 	const float size = std::round(11.0f * frame.scale);
 	const float textWidth = frame.regular->CalcTextSizeA(size, FLT_MAX, 0.0f, label.c_str()).x;
-	const float width = std::max(20.0f * frame.scale, textWidth + 10.0f * frame.scale);
+	const float targetWidth = std::max(20.0f, textWidth / frame.scale + 10.0f);
+	const float width = frame.state.anim("bindwidth|" + module.id, targetWidth, kAnimFast, frame.deltaTime) * frame.scale;
 	const float right = toggleMin.x - 10.0f * frame.scale;
 	const ImVec2 min(right - width, toggleMin.y);
 	const ImVec2 max(right, toggleMin.y + 20.0f * frame.scale);
@@ -130,7 +131,7 @@ static float drawModuleBind(MenuFrame& frame, ModuleUi& module, ImVec2 toggleMin
 	const float base = 1.0f - capture;
 	const auto ink = withAlpha(hovered || listening ? frame.textWhite : frame.textMuted, base);
 	frame.drawList->AddRectFilled(min, max, rgba(255, 255, 255, (hovered ? 22 : 10) * frame.alpha), radius);
-	const float borderAlpha = listening ? capture : showKey ? base : capture;
+	const float borderAlpha = listening ? capture : hasKey ? base : capture;
 	if (borderAlpha > 0.01f)
 		frame.drawList->AddRect(min, max, withAlpha(listening ? frame.textMuted : frame.borderStrong, borderAlpha), radius);
 	const int captureFirst = frame.drawList->VtxBuffer.Size;
@@ -149,9 +150,12 @@ static float drawModuleBind(MenuFrame& frame, ModuleUi& module, ImVec2 toggleMin
 		}
 	}
 	if (base > 0.01f) {
-		if (showKey) {
+		if (hasKey) {
+			const float inset = 4.0f * frame.scale;
+			frame.drawList->PushClipRect(ImVec2(min.x + inset, min.y), ImVec2(max.x - inset, max.y), true);
 			drawCenteredText(frame.drawList, frame.regular, size, ImVec2(center.x - textWidth * 0.5f, center.y), ink,
 							 label.c_str());
+			frame.drawList->PopClipRect();
 		} else {
 			drawBindIcon(frame, center, ink);
 		}
