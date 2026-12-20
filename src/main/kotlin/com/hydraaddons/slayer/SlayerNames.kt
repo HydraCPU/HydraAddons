@@ -11,6 +11,9 @@ object SlayerNames {
 		"voidgloom seraph",
 		"inferno demonlord",
 		"riftstalker bloodfiend",
+		"atoned horror",
+		"conjoined brood",
+		"packmaster soul",
 	)
 
 	private val MINIBOSS_NAMES = listOf(
@@ -31,6 +34,15 @@ object SlayerNames {
 		"flare",
 		"scorcher",
 		"mutant voidling",
+		"atoned champion",
+		"primordial jockey",
+		"primordial viscount",
+		"follower soul",
+		"primal soul",
+		"flare demon",
+		"kindleheart demon",
+		"burningsoul demon",
+		"voidling devotee",
 	)
 
 	fun stripFormatting(text: String): String = COLOR_CODE.replace(text, "").trim()

@@ -1,7 +1,6 @@
 package com.hydraaddons.mixin;
 
 import com.hydraaddons.combat.AutoClickerService;
-import com.hydraaddons.combat.AutoSprintService;
 import com.hydraaddons.gui.GuiController;
 import com.hydraaddons.gui.UiErrors;
 import com.hydraaddons.slayer.SlayerFocusService;
@@ -33,11 +32,6 @@ public class MinecraftMixin {
 		Minecraft mc = (Minecraft) (Object) this;
 		AutoClickerService.INSTANCE.tick(mc);
 		GuiController.INSTANCE.tick();
-		try {
-			AutoSprintService.INSTANCE.tick(mc);
-		} catch (RuntimeException | LinkageError error) {
-			UiErrors.report("auto sprint", error);
-		}
 		try {
 			SlayerFocusService.INSTANCE.tick(mc);
 		} catch (RuntimeException | LinkageError error) {

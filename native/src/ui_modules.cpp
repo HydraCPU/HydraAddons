@@ -243,24 +243,18 @@ void drawModules(MenuFrame& frame, const PanelLayout& panel) {
 	frame.drawList->AddLine(ImVec2(contentX, frame.dividerY), ImVec2(contentX + contentW, frame.dividerY),
 							frame.borderSoft, 1.0f);
 
-	const float cardGap = 10.0f * frame.scale;
 	const float cardH = 56.0f * frame.scale;
 	const float rowStep = 64.0f * frame.scale;
-	const int columns = visibleCount > 2 && contentW >= 620.0f * frame.scale ? 2 : 1;
-	const float cardW = (contentW - cardGap * (columns - 1)) / columns;
 	const float cardsTop = frame.dividerY + 14.0f * frame.scale;
 	if ((searching || section) && visibleCount == 0) {
 		frame.drawList->AddText(frame.regular, 12.0f * frame.scale, ImVec2(contentX, cardsTop + 6.0f * frame.scale),
 								frame.textMuted, searching ? "No matching modules" : "No modules yet");
 	}
-	int cardIndex = 0;
+	float cardY = cardsTop;
 	for (auto& module : frame.state.modules) {
 		if (!frame.state.matchesSection(module)) continue;
-		const int column = cardIndex % columns;
-		const int row = cardIndex / columns;
-		cardIndex++;
-		const ImVec2 cardMin(contentX + column * (cardW + cardGap), cardsTop + row * rowStep);
-		drawCard(frame, module, cardMin, cardW, cardH);
+		drawCard(frame, module, ImVec2(contentX, cardY), contentW, cardH);
+		cardY += rowStep;
 	}
 }
 

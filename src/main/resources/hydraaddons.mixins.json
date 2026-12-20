@@ -9,6 +9,7 @@
 		"HudMixin",
 		"HumanoidArmorLayerMixin",
 		"KeyboardHandlerMixin",
+		"KeyboardInputMixin",
 		"KeyMappingAccessor",
 		"KeyMappingMixin",
 		"LevelExtractorMixin",
