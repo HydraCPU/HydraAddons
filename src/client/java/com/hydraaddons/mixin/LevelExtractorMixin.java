@@ -1,11 +1,17 @@
 package com.hydraaddons.mixin;
 
 import com.hydraaddons.gui.UiErrors;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.sugar.Local;
 import com.hydraaddons.slayer.SlayerEspService;
 import com.hydraaddons.slayer.SlayerFocusService;
+import com.hydraaddons.slayer.SlayerTracersService;
+import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.culling.Frustum;
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.extract.LevelExtractor;
+import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.world.entity.Entity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -22,6 +28,18 @@ public class LevelExtractorMixin {
 		} catch (RuntimeException | LinkageError error) {
 			UiErrors.report("slayer esp", error);
 		}
+	}
+
+	@ModifyExpressionValue(method = "extractVisibleEntities", at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/client/renderer/extract/LevelExtractor;extractEntity(Lnet/minecraft/world/entity/Entity;F)Lnet/minecraft/client/renderer/entity/state/EntityRenderState;"))
+	private EntityRenderState hydraaddons_collectSlayerTracer(EntityRenderState rendered, @Local Entity entity,
+		@Local(argsOnly = true) Camera camera, @Local(argsOnly = true) LevelRenderState frame) {
+		try {
+			SlayerTracersService.INSTANCE.collect(frame, camera, entity, rendered);
+		} catch (RuntimeException | LinkageError error) {
+			UiErrors.report("slayer tracer collection", error);
+		}
+		return rendered;
 	}
 
 	@Inject(method = "isEntityVisible", at = @At("HEAD"), cancellable = true)

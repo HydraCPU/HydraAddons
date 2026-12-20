@@ -8,6 +8,7 @@ import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.entity.Mob
 import net.minecraft.world.entity.animal.wolf.Wolf
 import net.minecraft.world.entity.decoration.ArmorStand
+import net.minecraft.world.entity.monster.EnderMan
 import net.minecraft.world.entity.monster.Guardian
 import net.minecraft.world.entity.monster.skeleton.WitherSkeleton
 import net.minecraft.world.entity.monster.zombie.ZombifiedPiglin
@@ -23,6 +24,7 @@ object SlayerTracker {
 		snapshot = empty
 		SlayerFocusService.clear()
 		SlayerAlertsService.clear()
+		SlayerAutoSwapService.clear()
 	}
 
 	fun tick(mc: Minecraft) {
@@ -32,29 +34,41 @@ object SlayerTracker {
 		if (!player.isAlive) return clear()
 		val focus = SlayerFocusService.beginTick()
 		val esp = SlayerEspService.settings()
-		if (focus == null && esp == null) return
+		val tracers = SlayerTracersService.selection()
+		val swapEncounter = SlayerAutoSwapService.encounter()
+		if (focus == null && esp == null && tracers == null && swapEncounter == null) {
+			SlayerAutoSwapService.tick(mc, null, null)
+			return
+		}
 		val playerName = player.gameProfile.name()
 		val wolves = focus?.wolves
 		wolves?.retain { level.getEntity(it)?.isAlive == true }
 		val targets = mutableMapOf<Int, UUID>()
+		val tracerTargets = mutableMapOf<Int, UUID>()
 		val roles = mutableMapOf<Int, SlayerRole>()
 		val nearby = mutableListOf<SlayerTarget>()
+		val candidates = swapEncounter?.let { VoidgloomCandidates(playerName, SlayerAutoSwapService.trackedBoss) }
 		for (mob in level.entitiesForRendering()) {
 			if (mob !is LivingEntity || (mob !is Mob && mob !is RemotePlayer)) continue
 			if (!mob.isAlive) continue
 			if (focus != null) trackMechanic(focus, mob)
-			val inFocusRange = focus != null && mob.distanceToSqr(player) <= SlayerVisibilityPolicy.RADIUS_SQUARED
-			if (!inFocusRange && esp == null) continue
+			val swapEnderman = swapEncounter != null && mob is EnderMan
+			val inSlayerRange = (focus != null || swapEnderman) && mob.distanceToSqr(player) <= SlayerVisibilityPolicy.RADIUS_SQUARED
+			val inFocusRange = focus != null && inSlayerRange
+			val inSwapRange = swapEnderman && inSlayerRange
+			if (!inFocusRange && !inSwapRange && esp == null && tracers == null) continue
 			val name = when (mob) {
 				is RemotePlayer -> SlayerEntityResolver.vampireName(mob.gameProfile.name()) ?: continue
 				else -> mob.customName?.string
 			}
 			val target = resolveTarget(level, mob, name)
 			if (esp != null && SlayerEspPolicy.shouldHighlight(target.role, esp)) targets[mob.id] = mob.uuid
-			if (!inFocusRange) continue
-
+			if (tracers?.includes(target) == true) tracerTargets[mob.id] = mob.uuid
 			val wolfMemory = wolves?.takeIf { mob is Wolf }
-			val focusTarget = resolveFocusOwnership(level, mob, target, wolfMemory)
+			val needsOwner = inFocusRange || (inSwapRange && target.bossName == VoidgloomNametag.BOSS_NAME)
+			val focusTarget = if (needsOwner) resolveOwnership(level, mob, target, wolfMemory) else target
+			if (inSwapRange) candidates?.add(mob.uuid, focusTarget)
+			if (!inFocusRange) continue
 			val focusRole = updateFocusRole(level, mob, focusTarget, wolfMemory, playerName)
 			if (focusRole == SlayerRole.OTHER && focusTarget.role == SlayerRole.OTHER) continue
 			for (offset in 0..focusTarget.standCount) roles[mob.id + offset] = focusRole
@@ -64,7 +78,8 @@ object SlayerTracker {
 		val hidden = if (focus != null) {
 			SlayerFocusService.hidden(level, player, roles, nearby, focus)
 		} else emptySet()
-		snapshot = SlayerSnapshot(targets, hidden)
+		snapshot = SlayerSnapshot(targets = targets, hidden = hidden, tracerTargets = tracerTargets)
+		SlayerAutoSwapService.tick(mc, swapEncounter, candidates?.selected, candidates?.missingOwner)
 	}
 
 	private fun trackMechanic(focus: SlayerMechanics, mob: LivingEntity) {
@@ -98,7 +113,7 @@ object SlayerTracker {
 		return wolves.updateAndGetFocusRole(mob.uuid, target, playerName, nameAnchor)
 	}
 
-	private fun resolveFocusOwnership(
+	private fun resolveOwnership(
 		level: ClientLevel,
 		mob: LivingEntity,
 		target: SlayerTarget,

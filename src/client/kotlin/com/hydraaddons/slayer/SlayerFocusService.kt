@@ -36,6 +36,8 @@ object SlayerFocusService {
 
 	fun clearParty() = party.clear()
 
+	fun voidgloomEncounter(): Long? = fight.encounterId(now(), VoidgloomNametag.BOSS_NAME)
+
 	private fun report(status: String, candidates: Int, count: Int) {
 		if (status == lastStatus) return
 		lastStatus = status

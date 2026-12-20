@@ -7,6 +7,7 @@ import com.hydraaddons.module.ModuleHotkeys
 import com.hydraaddons.module.ModuleRegistry
 import com.hydraaddons.nativebridge.NativeUi
 import com.hydraaddons.slayer.SlayerAlertsService
+import com.hydraaddons.slayer.SlayerAutoSwapService
 import com.mojang.blaze3d.platform.Window
 import net.minecraft.client.KeyMapping
 import net.minecraft.client.Minecraft
@@ -66,7 +67,10 @@ object GuiController {
 		isFocused(mc.window) && !mc.isPaused && mc.mouseHandler.isMouseGrabbed
 
 	fun updateFocus(window: Window) {
-		if (!isFocused(window)) hotkeys.reset()
+		if (!isFocused(window)) {
+			hotkeys.reset()
+			SlayerAutoSwapService.cancelPending()
+		}
 		if (!open || !focus.update(isFocused(window))) return
 		if (!focus.acceptsInput) {
 			NativeUi.cancelInput()
@@ -98,6 +102,7 @@ object GuiController {
 			if (value) {
 				hotkeys.reset()
 				AutoClickerService.stop()
+				SlayerAutoSwapService.cancelPending()
 				KeyMapping.releaseAll()
 				mc.mouseHandler.releaseMouse()
 			} else if (isFocused(mc.window) && !isBlocked(mc)) {

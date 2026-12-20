@@ -3,8 +3,10 @@ package com.hydraaddons.module
 import com.hydraaddons.combat.AutoClickerModule
 import com.hydraaddons.combat.AutoSprintModule
 import com.hydraaddons.slayer.SlayerAlertsModule
+import com.hydraaddons.slayer.SlayerAutoSwapModule
 import com.hydraaddons.slayer.SlayerEspModule
 import com.hydraaddons.slayer.SlayerFocusModule
+import com.hydraaddons.slayer.SlayerTracersModule
 import com.hydraaddons.slayer.SlayerVisibility
 import com.hydraaddons.visuals.HideArmorModule
 
@@ -16,7 +18,9 @@ object ModuleRegistry {
 		SlayerFocusModule.build(),
 		SlayerEspModule.build(),
 		SlayerAlertsModule.build(),
+		SlayerTracersModule.build(),
 		SlayerVisibility.build(),
+		SlayerAutoSwapModule.build(),
 	)
 	private val states: Map<String, ModuleState> = modules.associate { it.id to ModuleState(it) }
 

@@ -69,6 +69,10 @@ object AutoClickerService {
 		}
 	}
 
+	fun isActive(mc: Minecraft): Boolean =
+		schedule.active && player === mc.player && level === mc.level && canRun(mc) &&
+			(heldKey == null || mc.options.keyAttack.isDown)
+
 	fun queueClick(mc: Minecraft) {
 		if (!schedule.active) return
 		tick(mc)

@@ -49,8 +49,10 @@ object SlayerEntityResolver {
 		dx * dx + dz * dz <= 2.25 && dy in -1.0..(height + 3.0)
 
 	fun resolve(id: Int, name: String?, standNameAt: (Int) -> String?): SlayerTarget {
-		var title = name.orEmpty()
-		var role = SlayerNames.role(title)
+		var match = SlayerNames.classify(name.orEmpty())
+		var linkedPhase: VoidgloomPhase? = null
+		var firstLinkedPhase: VoidgloomPhase? = null
+		var linkedPhasesConflict = false
 		var owner: String? = null
 		var ownerStandId: Int? = null
 		var ownershipAmbiguous = false
@@ -61,46 +63,48 @@ object SlayerEntityResolver {
 			val label = SlayerNames.stripFormatting(raw)
 			if (label.isNotEmpty()) {
 				val player = ownerFromCleanLabel(label)
-				val next = if (player == null) SlayerNames.role(label) else SlayerRole.OTHER
+				val next = if (player == null) SlayerNames.classifyClean(label) else null
 				when {
 					player != null -> {
 						if (owner != null && !owner.equals(player, ignoreCase = true)) ownershipAmbiguous = true
 						owner = player.takeUnless { ownershipAmbiguous }
 						ownerStandId = (id + offset).takeUnless { ownershipAmbiguous }
 					}
-					next != SlayerRole.OTHER && role == SlayerRole.OTHER -> {
-						title = label
-						nameOffset = offset
-						role = next
-					}
-					next == SlayerRole.BOSS && role == next && SlayerNames.boss(title) == SlayerNames.boss(label) -> {
-						title = label
+					next != null && match == null -> {
+						match = next
 						nameOffset = offset
 					}
-					next == SlayerRole.MECHANIC && role == next && sameWolfMinion(title, label) -> {
-						title = label
+					next != null && next == match && (next.role == SlayerRole.BOSS || next.wolfMinion) -> {
 						nameOffset = offset
 					}
-					next == SlayerRole.MINIBOSS && next == role -> title = label
+					next?.role == SlayerRole.MINIBOSS && match?.role == SlayerRole.MINIBOSS -> match = next
 					!statusLabel.matches(label) -> break
+				}
+				if (nameOffset == offset && match?.name == VoidgloomNametag.BOSS_NAME) {
+					linkedPhase = VoidgloomNametag.phase(label)
+					if (linkedPhase != null) {
+						val first = firstLinkedPhase
+						if (first == null) firstLinkedPhase = linkedPhase else if (first != linkedPhase) linkedPhasesConflict = true
+					}
 				}
 			}
 			count = offset
 		}
-		if (role == SlayerRole.OTHER && owner == null && !ownershipAmbiguous) return ordinary
-		val wolf = role == SlayerRole.MECHANIC && SlayerNames.isWolfMinion(title)
+		if (match == null && owner == null && !ownershipAmbiguous) return ordinary
+		val voidgloomPhase = if (match?.name != VoidgloomNametag.BOSS_NAME || linkedPhasesConflict) null
+		else if (nameOffset > 0) linkedPhase else name?.let(VoidgloomNametag::phase)
 		return SlayerTarget(
-			role = role,
-			bossName = SlayerNames.boss(title),
+			role = match?.role ?: SlayerRole.OTHER,
+			bossName = match?.takeIf { it.role == SlayerRole.BOSS }?.name,
 			owner = owner,
 			standCount = count,
-			wolfMinion = wolf,
+			wolfMinion = match?.wolfMinion == true,
 			nameOffset = nameOffset,
 			ownerStandId = ownerStandId,
 			ownershipAmbiguous = ownershipAmbiguous,
+			family = match?.family,
+			voidgloomPhase = voidgloomPhase,
+			voidgloomPhasesConflict = linkedPhasesConflict,
 		)
 	}
-
-	private fun sameWolfMinion(first: String, second: String): Boolean =
-		SlayerNames.wolfMinion(first)?.let { it == SlayerNames.wolfMinion(second) } == true
 }

@@ -3,6 +3,8 @@
 	"package": "com.hydraaddons.mixin",
 	"compatibilityLevel": "JAVA_25",
 	"client": [
+		"ClientPacketListenerMixin",
+		"GameRendererMixin",
 		"GlDeviceMixin",
 		"GlSurfaceMixin",
 		"HudMixin",

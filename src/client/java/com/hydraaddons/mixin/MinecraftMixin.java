@@ -3,6 +3,7 @@ package com.hydraaddons.mixin;
 import com.hydraaddons.combat.AutoClickerService;
 import com.hydraaddons.gui.GuiController;
 import com.hydraaddons.gui.UiErrors;
+import com.hydraaddons.slayer.SlayerAutoSwapService;
 import com.hydraaddons.slayer.SlayerTracker;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import net.minecraft.client.Minecraft;
@@ -46,7 +47,13 @@ public class MinecraftMixin {
 	@Inject(method = "handleKeybinds", at = @At(value = "INVOKE",
 		target = "Lnet/minecraft/client/player/LocalPlayer;isUsingItem()Z", ordinal = 0))
 	private void hydraaddons_queueAttack(CallbackInfo callback) {
-		AutoClickerService.INSTANCE.queueClick((Minecraft) (Object) this);
+		Minecraft mc = (Minecraft) (Object) this;
+		if (!SlayerAutoSwapService.INSTANCE.beforeAttack(mc)) AutoClickerService.INSTANCE.queueClick(mc);
+	}
+
+	@Inject(method = "startUseItem", at = @At("RETURN"))
+	private void hydraaddons_itemUsed(CallbackInfo callback) {
+		SlayerAutoSwapService.INSTANCE.onUse((Minecraft) (Object) this);
 	}
 
 	@ModifyArg(method = "handleKeybinds", at = @At(value = "INVOKE",
@@ -59,6 +66,7 @@ public class MinecraftMixin {
 	private void hydraaddons_closeOnScreen(Screen screen, CallbackInfo callback) {
 		if (screen == null) return;
 		try {
+			SlayerAutoSwapService.INSTANCE.cancelPending();
 			GuiController.INSTANCE.setOpen(false);
 		} catch (RuntimeException | LinkageError error) {
 			UiErrors.report("closeOnScreen", error);

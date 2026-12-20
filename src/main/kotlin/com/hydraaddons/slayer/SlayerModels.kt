@@ -11,6 +11,15 @@ enum class SlayerRole {
 	OTHER, BOSS, MINIBOSS, MECHANIC,
 }
 
+enum class SlayerFamily(val displayName: String) {
+	REVENANT("Revenant"),
+	SVEN("Sven"),
+	TARANTULA("Tarantula"),
+	VOIDGLOOM("Voidgloom"),
+	INFERNO("Inferno"),
+	BLOODFIEND("Bloodfiend"),
+}
+
 data class SlayerTarget(
 	val role: SlayerRole,
 	val bossName: String?,
@@ -20,6 +29,9 @@ data class SlayerTarget(
 	val nameOffset: Int = 0,
 	val ownerStandId: Int? = null,
 	val ownershipAmbiguous: Boolean = false,
+	val family: SlayerFamily? = null,
+	val voidgloomPhase: VoidgloomPhase? = null,
+	val voidgloomPhasesConflict: Boolean = false,
 )
 
 data class SlayerOwnerLabel(
