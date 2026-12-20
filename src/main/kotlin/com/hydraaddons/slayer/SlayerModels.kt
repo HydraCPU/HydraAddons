@@ -16,6 +16,17 @@ data class SlayerTarget(
 	val bossName: String?,
 	val owner: String?,
 	val standCount: Int,
+	val wolfMinion: Boolean = false,
+	val nameOffset: Int = 0,
+	val ownerStandId: Int? = null,
+	val ownershipAmbiguous: Boolean = false,
+)
+
+data class SlayerOwnerLabel(
+	val id: Int,
+	val owner: String,
+	val distanceSquared: Double,
+	val otherNameDistanceSquared: Double = Double.POSITIVE_INFINITY,
 )
 
 data class SlayerFocusSettings(

@@ -2,10 +2,13 @@ package com.hydraaddons.slayer
 
 class SlayerFight {
 	private val end = Regex("""SLAYER QUEST (?:COMPLETE|FAILED|CANCELLED|STARTED)!""", RegexOption.IGNORE_CASE)
+	var wolves: SlayerWolves? = null
+		private set
 	private var boss: String? = null
 	private var deadline = Long.MIN_VALUE
 
 	fun clear() {
+		wolves = null
 		boss = null
 		deadline = Long.MIN_VALUE
 	}
@@ -17,6 +20,7 @@ class SlayerFight {
 			val title = SlayerSpawn.bossMessage.matchEntire(line)?.groupValues?.get(1)
 			if (title != null) {
 				boss = SlayerNames.boss(title) ?: continue
+				wolves = if (boss == "packmaster soul") SlayerWolves() else null
 				deadline = now + 240_000L
 			} else if (end.matches(line) || line.startsWith("Your Slayer Kill gave you ")) {
 				clear()
@@ -24,12 +28,15 @@ class SlayerFight {
 		}
 	}
 
-	fun announced(now: Long): String? = boss?.takeIf { now < deadline }
+	fun announced(now: Long): String? {
+		if (boss != null && now >= deadline) clear()
+		return boss
+	}
 
 	fun active(now: Long, nearby: List<SlayerTarget>, player: String): Boolean {
 		val title = announced(now) ?: return false
 		return nearby.any {
-			it.role == SlayerRole.BOSS && it.bossName == title &&
+			it.role == SlayerRole.BOSS && it.bossName == title && !it.ownershipAmbiguous &&
 				(it.owner == null || it.owner.equals(player, ignoreCase = true))
 		}
 	}

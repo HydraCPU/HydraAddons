@@ -1,10 +1,10 @@
 package com.hydraaddons.slayer
 
-class SlayerMechanics(private val boss: String) {
+class SlayerMechanics(private val boss: String, val wolves: SlayerWolves? = null) {
 	private val protectedRoots = mutableSetOf<Int>()
 
 	fun wolf(root: Int, baby: Boolean) {
-		if (boss == "packmaster soul" || (boss == "sven packmaster" && baby)) protectedRoots.add(root)
+		if (baby && boss == "sven packmaster") protectedRoots.add(root)
 	}
 
 	fun guardian(root: Int, targetRoot: Int?) {
@@ -16,6 +16,9 @@ class SlayerMechanics(private val boss: String) {
 	fun demonlordSummon(root: Int) {
 		if (boss == "inferno demonlord") protectedRoots.add(root)
 	}
+
+	fun standaloneRole(name: String): SlayerRole =
+		if (boss == "packmaster soul" && SlayerNames.isWolfMinion(name)) SlayerRole.OTHER else SlayerNames.role(name)
 
 	fun protects(root: Int): Boolean = root in protectedRoots
 }

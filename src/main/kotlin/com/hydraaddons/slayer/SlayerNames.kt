@@ -41,8 +41,14 @@ object SlayerNames {
 
 	fun stripFormatting(text: String): String = COLOR_CODE.replace(text, "").trim()
 
-	private val mechanics = listOf(
-		"warrior wolf", "ranger wolf", "howling wolf", "explosive wolf", "alpha chief", "alpha pup",
+	private val wolfNames = listOf("warrior wolf", "ranger wolf", "howling wolf", "explosive wolf")
+
+	fun wolfMinion(text: String): String? = matches(text, wolfNames)
+
+	fun isWolfMinion(text: String): Boolean = wolfMinion(text) != null
+
+	private val mechanics = wolfNames + listOf(
+		"alpha chief", "alpha pup",
 		"sven pup", "sven's pup", "yang glyph", "nukekubi", "quazii", "typhoeus",
 		"inferno apex", "blood ichor", "twinclaws", "clotgoyle",
 		"hitshield", "hits shield", "seraph's eye", "hellion",

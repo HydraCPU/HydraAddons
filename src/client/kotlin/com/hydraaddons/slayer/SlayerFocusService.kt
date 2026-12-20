@@ -44,7 +44,7 @@ object SlayerFocusService {
 
 	fun beginTick(): SlayerMechanics? {
 		if (!state.enabled) return null
-		return fight.announced(now())?.let(::SlayerMechanics)
+		return fight.announced(now())?.let { SlayerMechanics(it, fight.wolves) }
 	}
 
 	fun shouldHideEntity(entity: Entity): Boolean =
@@ -73,17 +73,17 @@ object SlayerFocusService {
 			val root = entity.rootVehicle.id
 			if (mechanics.protects(root)) continue
 			val member = keepParty && entity is AbstractClientPlayer && party.contains(entity.gameProfile.name())
-			val role = roles[entity.id] ?: roles[root] ?: standaloneRole(entity)
+			val role = roles[entity.id] ?: roles[root] ?: standaloneRole(entity, mechanics)
 			if (SlayerVisibilityPolicy.shouldHide(kind, role, distance, member, settings)) hidden.add(entity.uuid)
 		}
 		report(if (hidden.isEmpty()) "no eligible entities" else "active", nearby.size, hidden.size)
 		return hidden
 	}
 
-	private fun standaloneRole(entity: Entity): SlayerRole {
+	private fun standaloneRole(entity: Entity, mechanics: SlayerMechanics): SlayerRole {
 		if (entity !is ArmorStand) return SlayerRole.OTHER
 		if (slots.any { !entity.getItemBySlot(it).isEmpty }) return SlayerRole.MECHANIC
-		return SlayerNames.role(entity.customName?.string.orEmpty())
+		return mechanics.standaloneRole(entity.customName?.string.orEmpty())
 	}
 
 	private fun classify(entity: Entity): EntityKind = when {

@@ -3,6 +3,7 @@ package com.hydraaddons.slayer
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.player.RemotePlayer
+import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.entity.Mob
 import net.minecraft.world.entity.animal.wolf.Wolf
@@ -11,6 +12,7 @@ import net.minecraft.world.entity.monster.Guardian
 import net.minecraft.world.entity.monster.skeleton.WitherSkeleton
 import net.minecraft.world.entity.monster.zombie.ZombifiedPiglin
 import java.util.UUID
+import kotlin.math.sqrt
 
 object SlayerTracker {
 	private val empty = SlayerSnapshot()
@@ -25,12 +27,15 @@ object SlayerTracker {
 
 	fun tick(mc: Minecraft) {
 		snapshot = empty
+		val level = mc.level ?: return clear()
+		val player = mc.player ?: return clear()
+		if (!player.isAlive) return clear()
 		val focus = SlayerFocusService.beginTick()
 		val esp = SlayerEspService.settings()
 		if (focus == null && esp == null) return
-		val level = mc.level ?: return
-		val player = mc.player ?: return
-		if (!player.isAlive) return clear()
+		val playerName = player.gameProfile.name()
+		val wolves = focus?.wolves
+		wolves?.retain { level.getEntity(it)?.isAlive == true }
 		val targets = mutableMapOf<Int, UUID>()
 		val roles = mutableMapOf<Int, SlayerRole>()
 		val nearby = mutableListOf<SlayerTarget>()
@@ -38,18 +43,23 @@ object SlayerTracker {
 			if (mob !is LivingEntity || (mob !is Mob && mob !is RemotePlayer)) continue
 			if (!mob.isAlive) continue
 			if (focus != null) trackMechanic(focus, mob)
-			val close = focus != null && mob.distanceToSqr(player) <= SlayerVisibilityPolicy.RADIUS_SQUARED
-			if (!close && esp == null) continue
+			val inFocusRange = focus != null && mob.distanceToSqr(player) <= SlayerVisibilityPolicy.RADIUS_SQUARED
+			if (!inFocusRange && esp == null) continue
 			val name = when (mob) {
 				is RemotePlayer -> SlayerEntityResolver.vampireName(mob.gameProfile.name()) ?: continue
 				else -> mob.customName?.string
 			}
-			val target = resolve(level, mob, name)
-			if (target.role == SlayerRole.OTHER) continue
+			val target = resolveTarget(level, mob, name)
 			if (esp != null && SlayerEspPolicy.shouldHighlight(target.role, esp)) targets[mob.id] = mob.uuid
-			if (!close) continue
-			for (offset in 0..target.standCount) roles[mob.id + offset] = target.role
-			if (target.role == SlayerRole.BOSS) nearby.add(target)
+			if (!inFocusRange) continue
+
+			val wolfMemory = wolves?.takeIf { mob is Wolf }
+			val focusTarget = resolveFocusOwnership(level, mob, target, wolfMemory)
+			val focusRole = updateFocusRole(level, mob, focusTarget, wolfMemory, playerName)
+			if (focusRole == SlayerRole.OTHER && focusTarget.role == SlayerRole.OTHER) continue
+			for (offset in 0..focusTarget.standCount) roles[mob.id + offset] = focusRole
+			focusTarget.ownerStandId?.let { roles[it] = focusRole }
+			if (focusTarget.role == SlayerRole.BOSS) nearby.add(focusTarget)
 		}
 		val hidden = if (focus != null) {
 			SlayerFocusService.hidden(level, player, roles, nearby, focus)
@@ -65,7 +75,7 @@ object SlayerTracker {
 		}
 	}
 
-	private fun resolve(level: ClientLevel, mob: LivingEntity, name: String?): SlayerTarget =
+	private fun resolveTarget(level: ClientLevel, mob: LivingEntity, name: String?): SlayerTarget =
 		SlayerEntityResolver.resolve(mob.id, name) lookup@{ id ->
 			val stand = level.getEntity(id) as? ArmorStand ?: return@lookup null
 			if (!SlayerEntityResolver.inColumn(stand.x - mob.x, stand.y - mob.y, stand.z - mob.z, mob.bbHeight.toDouble())) {
@@ -73,4 +83,64 @@ object SlayerTracker {
 			}
 			stand.customName?.string.orEmpty()
 		}
+
+	private fun updateFocusRole(
+		level: ClientLevel,
+		mob: LivingEntity,
+		target: SlayerTarget,
+		wolves: SlayerWolves?,
+		playerName: String,
+	): SlayerRole {
+		if (wolves == null) return target.role
+		val nameAnchor = if (target.wolfMinion && target.nameOffset > 0) {
+			level.getEntity(mob.id + target.nameOffset)?.uuid
+		} else null
+		return wolves.updateAndGetFocusRole(mob.uuid, target, playerName, nameAnchor)
+	}
+
+	private fun resolveFocusOwnership(
+		level: ClientLevel,
+		mob: LivingEntity,
+		target: SlayerTarget,
+		wolves: SlayerWolves?,
+	): SlayerTarget {
+		if (target.ownershipAmbiguous) return target
+		val recognized = target.role == SlayerRole.BOSS || target.wolfMinion
+		if (!recognized && wolves?.contains(mob.uuid) != true) return target
+		val remembered = wolves?.nameAnchor(mob.uuid)?.let { level.getEntity(it) as? ArmorStand }?.takeIf {
+			it.isAlive && SlayerEntityResolver.inColumn(it.x - mob.x, it.y - mob.y, it.z - mob.z, mob.bbHeight.toDouble())
+		}
+		val anchor = if (target.nameOffset > 0) level.getEntity(mob.id + target.nameOffset) ?: mob else remembered ?: mob
+		val ownerStand = target.ownerStandId?.let { level.getEntity(it) as? ArmorStand }
+		if (ownerStand != null) {
+			val distanceSquared = ownerStand.distanceToSqr(anchor)
+			val otherNameDistanceSquared = competingNameDistanceSquared(level, ownerStand, anchor, distanceSquared)
+			return SlayerEntityResolver.validateLinkedOwner(target, mob.id, distanceSquared, otherNameDistanceSquared)
+		}
+		if (target.owner != null || (!recognized && remembered == null)) return target
+		return SlayerEntityResolver.withNearbyOwner(target, nearbyOwnerLabels(level, anchor))
+	}
+
+	private fun nearbyOwnerLabels(level: ClientLevel, anchor: Entity): List<SlayerOwnerLabel> =
+		level.getEntitiesOfClass(ArmorStand::class.java, anchor.boundingBox.inflate(SlayerEntityResolver.NEARBY_OWNER_RADIUS))
+			.mapNotNull { stand ->
+				if (stand === anchor || !stand.hasCustomName()) return@mapNotNull null
+				val distanceSquared = stand.distanceToSqr(anchor)
+				if (distanceSquared !in 0.0..SlayerEntityResolver.NEARBY_OWNER_RADIUS_SQUARED) return@mapNotNull null
+				val owner = SlayerEntityResolver.owner(stand.customName?.string.orEmpty()) ?: return@mapNotNull null
+				val otherNameDistanceSquared = competingNameDistanceSquared(level, stand, anchor, distanceSquared)
+				SlayerOwnerLabel(stand.id, owner, distanceSquared, otherNameDistanceSquared)
+			}
+
+	private fun competingNameDistanceSquared(level: ClientLevel, stand: ArmorStand, anchor: Entity, distanceSquared: Double): Double {
+		val radius = maxOf(SlayerEntityResolver.NEARBY_OWNER_RADIUS, sqrt(distanceSquared))
+		return level.getEntitiesOfClass(ArmorStand::class.java, stand.boundingBox.inflate(radius))
+			.asSequence()
+			.filter { it !== anchor && it !== stand && it.hasCustomName() }
+			.filter {
+				val name = it.customName?.string.orEmpty()
+				SlayerNames.boss(name) != null || SlayerNames.isWolfMinion(name)
+			}
+			.minOfOrNull { it.distanceToSqr(stand) } ?: Double.POSITIVE_INFINITY
+	}
 }
