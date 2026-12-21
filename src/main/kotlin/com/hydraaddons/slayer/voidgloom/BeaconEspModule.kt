@@ -6,8 +6,16 @@ import com.hydraaddons.module.ModuleState
 import com.hydraaddons.module.SettingSpec
 import com.hydraaddons.slayer.SlayerSection
 import com.hydraaddons.slayer.general.SlayerEspStyle
-import net.minecraft.gizmos.GizmoStyle
 import kotlin.math.roundToInt
+
+data class BeaconEspAppearance(
+	val strokeColor: Int,
+	val strokeWidth: Float,
+	val fillColor: Int,
+) {
+	val hasStroke: Boolean get() = strokeColor ushr 24 != 0
+	val hasFill: Boolean get() = fillColor ushr 24 != 0
+}
 
 object BeaconEspModule {
 	const val ID = "beacon_esp"
@@ -27,18 +35,14 @@ object BeaconEspModule {
 		),
 	)
 
-	fun style(state: ModuleState): GizmoStyle? {
-		val rgb = state.int("color")
-		val alpha = (state.number("opacity") * 255 / 100).roundToInt()
+	fun appearance(state: ModuleState): BeaconEspAppearance? {
+		val rgb = state.int("color") and 0xFFFFFF
+		val alpha = (state.number("opacity") * 255 / 100).roundToInt().coerceIn(0, 255)
 		val fill = state.bool("filled") && alpha > 0
 		val outline = state.bool("outline")
-		val strokeColor = (SlayerEspStyle.STROKE_COLOR and 0xFF000000.toInt()) or rgb
-		val fillColor = (alpha shl 24) or rgb
-		return when {
-			outline && fill -> GizmoStyle.strokeAndFill(strokeColor, SlayerEspStyle.STROKE_WIDTH, fillColor)
-			outline -> GizmoStyle.stroke(strokeColor, SlayerEspStyle.STROKE_WIDTH)
-			fill -> GizmoStyle.fill(fillColor)
-			else -> null
-		}
+		if (!outline && !fill) return null
+		val strokeColor = if (outline) (SlayerEspStyle.STROKE_COLOR and 0xFF000000.toInt()) or rgb else 0
+		val fillColor = if (fill) (alpha shl 24) or rgb else 0
+		return BeaconEspAppearance(strokeColor, SlayerEspStyle.STROKE_WIDTH, fillColor)
 	}
 }

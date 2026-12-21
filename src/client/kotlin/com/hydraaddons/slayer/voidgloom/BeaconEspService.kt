@@ -96,9 +96,15 @@ object BeaconEspService {
 		if (!state.enabled || now() >= track.deadline) return
 		val version = ModuleRegistry.version
 		if (styleVersion != version) {
-			style = BeaconEspModule.style(state)
+			style = BeaconEspModule.appearance(state)?.toGizmoStyle()
 			styleVersion = version
 		}
 		Gizmos.cuboid(pos, style ?: return).setAlwaysOnTop()
+	}
+
+	private fun BeaconEspAppearance.toGizmoStyle(): GizmoStyle = when {
+		hasStroke && hasFill -> GizmoStyle.strokeAndFill(strokeColor, strokeWidth, fillColor)
+		hasStroke -> GizmoStyle.stroke(strokeColor, strokeWidth)
+		else -> GizmoStyle.fill(fillColor)
 	}
 }

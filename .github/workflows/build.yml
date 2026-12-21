@@ -1,0 +1,80 @@
+name: Build
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Install Linux native dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake g++ libvulkan-dev libgl1-mesa-dev
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      - name: Build
+        run: ./gradlew build --no-parallel --max-workers=1
+
+      - name: Verify native library inside JAR
+        run: |
+          JAR=$(ls build/libs/hydraaddons-*.jar | grep -v -- '-sources\.jar$' | head -n 1)
+          jar tf "$JAR" | grep -q 'assets/hydraaddons/native/libhydraaddons_native\.so'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hydraaddons-ubuntu-latest
+          path: |
+            build/libs/hydraaddons-*.jar
+            !build/libs/*-sources.jar
+
+  build-windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Install Windows Vulkan SDK
+        uses: jakoch/install-vulkan-sdk-action@v1.8.2
+        with:
+          cache: true
+
+      - name: Verify Windows Vulkan SDK
+        shell: pwsh
+        run: |
+          echo "VULKAN_SDK=$env:VULKAN_SDK"
+          if (-not (Test-Path "$env:VULKAN_SDK\Include\vulkan\vulkan.h")) { throw "Missing vulkan.h" }
+          if (-not (Test-Path "$env:VULKAN_SDK\Lib\vulkan-1.lib")) { throw "Missing vulkan-1.lib" }
+
+      - name: Build
+        run: .\gradlew.bat build --no-parallel --max-workers=1
+
+      - name: Verify native library inside JAR
+        shell: bash
+        run: |
+          JAR=$(ls build/libs/hydraaddons-*.jar | grep -v -- '-sources\.jar$' | head -n 1)
+          jar tf "$JAR" | grep -q 'assets/hydraaddons/native/hydraaddons_native\.dll'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hydraaddons-windows-2022
+          path: |
+            build/libs/hydraaddons-*.jar
+            !build/libs/*-sources.jar

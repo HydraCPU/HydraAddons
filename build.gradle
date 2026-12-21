@@ -40,8 +40,8 @@ test {
 
 def windows = System.getProperty("os.name").startsWith("Windows")
 def cmakeExecutable = System.getenv("CMAKE_EXE") ?: (windows && file("C:/Program Files/CMake/bin/cmake.exe").exists() ? "C:/Program Files/CMake/bin/cmake.exe" : "cmake")
-def vulkanSdkDir = System.getenv("VULKAN_SDK") ?: (windows ? new File("C:/VulkanSDK").listFiles()?.findAll { it.isDirectory() }?.sort { it.name }?.last()?.absolutePath : null)
-def javaHomeDir = System.getenv("JAVA_HOME") ?: System.getProperty("java.home")
+def vulkanSdkDir = (System.getenv("VULKAN_SDK") ?: (windows ? new File("C:/VulkanSDK").listFiles()?.findAll { it.isDirectory() }?.sort { it.name }?.last()?.absolutePath : null))?.replace('\\', '/')
+def javaHomeDir = (System.getenv("JAVA_HOME") ?: System.getProperty("java.home")).replace('\\', '/')
 def nativeBuildDir = layout.buildDirectory.dir("native-build").get().asFile
 def nativeName = System.mapLibraryName("hydraaddons_native")
 def extraNative = providers.gradleProperty("extraNative").orNull
