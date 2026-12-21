@@ -14,3 +14,5 @@ internal val tarantulaRoster = SlayerRoster(
 		"primordial viscount",
 	),
 )
+
+val TARANTULA_BOSSES: Set<String> = tarantulaRoster.bosses.toSet()

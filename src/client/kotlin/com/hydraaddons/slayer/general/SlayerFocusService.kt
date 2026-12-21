@@ -7,6 +7,7 @@ import com.hydraaddons.slayer.SlayerFocusSettings
 import com.hydraaddons.slayer.SlayerRole
 import com.hydraaddons.slayer.SlayerTarget
 import com.hydraaddons.slayer.SlayerTracker
+import com.hydraaddons.slayer.tarantula.TARANTULA_BOSSES
 import com.hydraaddons.slayer.voidgloom.VoidgloomNametag
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.player.AbstractClientPlayer
@@ -43,6 +44,8 @@ object SlayerFocusService {
 	fun clearParty() = party.clear()
 
 	fun voidgloomEncounter(): Long? = fight.encounterId(now(), VoidgloomNametag.BOSS_NAME)
+
+	fun tarantulaEncounter(): Long? = fight.encounterId(now(), TARANTULA_BOSSES)
 
 	private fun report(status: String, candidates: Int, count: Int) {
 		if (status == lastStatus) return

@@ -7,6 +7,7 @@ import com.hydraaddons.slayer.general.SlayerFocusService
 import com.hydraaddons.slayer.general.SlayerMechanics
 import com.hydraaddons.slayer.general.SlayerTracersService
 import com.hydraaddons.slayer.general.SlayerVisibilityPolicy
+import com.hydraaddons.slayer.tarantula.CocoonEspService
 import com.hydraaddons.slayer.voidgloom.BeaconEspService
 import com.hydraaddons.slayer.voidgloom.SlayerAutoSwapService
 import com.hydraaddons.slayer.voidgloom.VoidgloomCandidates
@@ -38,6 +39,7 @@ object SlayerTracker {
 		SlayerAlertsService.clear()
 		SlayerAutoSwapService.clear()
 		BeaconEspService.clear()
+		CocoonEspService.clear()
 	}
 
 	fun tick(mc: Minecraft) {
@@ -46,6 +48,7 @@ object SlayerTracker {
 		val player = mc.player ?: return clear()
 		if (!player.isAlive) return clear()
 		BeaconEspService.tick(level, player)
+		CocoonEspService.tick(level, player)
 		val focus = SlayerFocusService.beginTick()
 		val esp = SlayerEspService.settings()
 		val tracers = SlayerTracersService.selection()

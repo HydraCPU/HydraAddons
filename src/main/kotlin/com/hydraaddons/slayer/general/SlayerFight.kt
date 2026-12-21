@@ -42,6 +42,8 @@ class SlayerFight {
 
 	fun encounterId(now: Long, name: String): Long? = encounter.takeIf { announced(now) == name }
 
+	fun encounterId(now: Long, names: Collection<String>): Long? = encounter.takeIf { announced(now) in names }
+
 	fun active(now: Long, nearby: List<SlayerTarget>, player: String): Boolean {
 		val title = announced(now) ?: return false
 		return nearby.any {

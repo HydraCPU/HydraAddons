@@ -73,6 +73,12 @@ Keep Party Visible узнаёт состав пати из системных с
 | `add goal 2` или `subtract goal 2` | Изменить цель |
 | `clear` | Обнулить счётчик и снять цель |
 
+### Slayers → Spider
+
+#### Cocoon ESP
+
+Бокс подсвечивает коконы (egg sacs) во время фазы Spider Slayer по парам подписей `SHOOT ME!` и таймера вида `15s 6/6`. **Target** переключает фильтр между `Own` (только коконы своего активного босса, по умолчанию) и `All` (все в радиусе 32 блоков). **Filled**, **Opacity**, **Outline** и **Color** настраиваются так же, как в Beacon ESP.
+
 ### Slayers → Enderman
 
 #### Beacon ESP
