@@ -91,6 +91,9 @@ constexpr int RIGHT_CONTROL = 345;
 constexpr int RIGHT_ALT = 346;
 constexpr int RIGHT_SUPER = 347;
 constexpr int MENU = 348;
+constexpr int FIRST_MOUSE_KEY = 1001;
+constexpr int LAST_MOUSE_BUTTON = 7;
+constexpr int mouseKey(int button) { return FIRST_MOUSE_KEY + button; }
 constexpr int PRESS = 1;
 constexpr int RELEASE = 0;
 constexpr int REPEAT = 2;

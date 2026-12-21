@@ -41,11 +41,14 @@ static ModuleUi readModule(const json& item) {
 	module.category = item.value("category", "");
 	module.section = item.value("section", "");
 	module.settingsOnly = item.value("settingsOnly", false);
+	module.menuKey = item.value("menuKey", "");
 	module.bindKey = item.value("bindKey", 0);
 	module.holdBind = item.value("holdBind", false);
 	module.enabled = item.value("enabled", false);
 	for (const auto& s : item.value("settings", json::array())) {
-		module.settings.push_back(readSetting(s));
+		auto setting = readSetting(s);
+		if (!module.menuKey.empty() && setting.id == module.menuKey) module.bindKey = setting.key;
+		else module.settings.push_back(std::move(setting));
 	}
 	return module;
 }

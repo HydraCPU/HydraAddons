@@ -27,6 +27,7 @@ object HydraAddonsClient : ClientModInitializer, MenuLifecycle {
 	override fun onInitializeClient() {
 		val configFile = FabricLoader.getInstance().configDir.resolve("hydraaddons.json").toFile()
 		GuiController.configure(configFile, this, SlayerAlertsService)
+		HydraCommands.register(GuiController::requestOpen)
 		ClientReceiveMessageEvents.GAME.register { message, overlay ->
 			if (overlay) {
 				SlayerAutoSwapService.actionBar(message.string)

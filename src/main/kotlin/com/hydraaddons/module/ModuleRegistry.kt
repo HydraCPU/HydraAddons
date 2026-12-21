@@ -2,6 +2,7 @@ package com.hydraaddons.module
 
 import com.hydraaddons.combat.AutoClickerModule
 import com.hydraaddons.combat.AutoSprintModule
+import com.hydraaddons.gui.GuiModule
 import com.hydraaddons.slayer.general.SlayerAlertsModule
 import com.hydraaddons.slayer.general.SlayerEspModule
 import com.hydraaddons.slayer.general.SlayerFocusModule
@@ -15,6 +16,7 @@ object ModuleRegistry {
 		AutoClickerModule.build(),
 		AutoSprintModule.build(),
 		HideArmorModule.build(),
+		GuiModule.build(),
 		SlayerFocusModule.build(),
 		SlayerEspModule.build(),
 		SlayerAlertsModule.build(),

@@ -6,10 +6,22 @@ class MenuFocus {
 	var paused = false
 		private set
 	private var focused = true
+	private var openRequested = false
 
 	val acceptsInput get() = open && focused
 
+	fun requestOpen() {
+		if (!open) openRequested = true
+	}
+
+	fun consumeOpenRequest(): Boolean {
+		val requested = openRequested
+		openRequested = false
+		return requested
+	}
+
 	fun setOpen(value: Boolean) {
+		openRequested = false
 		open = value
 		focused = true
 		paused = false

@@ -91,7 +91,8 @@ float drawSearch(MenuFrame& frame, float right, float width) {
 	if (enter && search.filtering()) {
 		for (const auto& module : frame.state.modules) {
 			if (!frame.state.matchesSection(module)) continue;
-			if (!module.settings.empty()) frame.state.setPanel(module.id);
+			if (!module.menuKey.empty()) frame.state.captureModule = module.id;
+			else if (!module.settings.empty()) frame.state.setPanel(module.id);
 			break;
 		}
 	}

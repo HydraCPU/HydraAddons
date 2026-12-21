@@ -8,6 +8,7 @@ import com.hydraaddons.nativebridge.NativeUi
 import com.mojang.blaze3d.platform.Window
 import net.minecraft.client.KeyMapping
 import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.screens.ChatScreen
 import org.lwjgl.glfw.GLFW
 import org.lwjgl.system.MemoryStack
 import java.io.File
@@ -15,6 +16,7 @@ import java.nio.LongBuffer
 
 object GuiController {
 	private val focus = MenuFocus()
+	private val gui = requireNotNull(ModuleRegistry.state(GuiModule.ID))
 	private val hotkeys = ModuleHotkeys(ModuleRegistry.allStates()) {
 		ModuleRegistry.markChanged()
 		pending?.changed()
@@ -35,6 +37,10 @@ object GuiController {
 	fun tick() {
 		pending?.tick()
 		val mc = Minecraft.getInstance()
+		if (focus.consumeOpenRequest() && isFocused(mc.window) && NativeUi.isAvailable()) {
+			if (mc.gui.screen() is ChatScreen) mc.gui.setScreen(null)
+			if (!isBlocked(mc)) setOpen(true)
+		}
 		if (open && (!NativeUi.isAvailable() || isBlocked(mc))) setOpen(false)
 		if (!canUseHotkeys(mc)) hotkeys.reset()
 	}
@@ -49,10 +55,7 @@ object GuiController {
 
 	fun isOpen(): Boolean = open
 
-	fun toggle() {
-		if (!open && !canOpen()) return
-		setOpen(!open)
-	}
+	fun requestOpen() = focus.requestOpen()
 
 	private fun canOpen(): Boolean {
 		val mc = Minecraft.getInstance()
@@ -183,11 +186,17 @@ object GuiController {
 		}
 	}
 
-	fun onMouseButton(button: Int, pressed: Boolean) {
-		if (!acceptsInput()) return
-		withCursor(Minecraft.getInstance().window, 1, 1) { x, y ->
-			NativeUi.onMouseButton(button, pressed, x, y)
+	fun onMouseButton(button: Int, action: Int): Boolean {
+		if (!open) {
+			val key = MouseBinding.key(button)
+			return key != 0 && onKey(key, action)
 		}
+		if (acceptsInput() && button in 0..GLFW.GLFW_MOUSE_BUTTON_LAST) {
+			withCursor(Minecraft.getInstance().window, 1, 1) { x, y ->
+				NativeUi.onMouseButton(button, action == GLFW.GLFW_PRESS, x, y)
+			}
+		}
+		return true
 	}
 
 	fun onScroll(delta: Double) {
@@ -197,16 +206,12 @@ object GuiController {
 
 	fun onKey(key: Int, action: Int): Boolean {
 		if (open && !focus.acceptsInput) return true
-		if (key == GLFW.GLFW_KEY_RIGHT_SHIFT && action == GLFW.GLFW_PRESS) {
-			if (open) {
-				setOpen(false)
+		if (!open) {
+			if (action == GLFW.GLFW_PRESS && GuiModule.matches(gui, key)) {
+				if (!canOpen()) return false
+				setOpen(true)
 				return true
 			}
-			if (!canOpen()) return false
-			setOpen(true)
-			return true
-		}
-		if (!open) {
 			if (action == GLFW.GLFW_RELEASE) return hotkeys.release(key)
 			if (action == GLFW.GLFW_REPEAT) return hotkeys.isPressed(key)
 			return action == GLFW.GLFW_PRESS && canUseHotkeys(Minecraft.getInstance()) && hotkeys.press(key)

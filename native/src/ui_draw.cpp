@@ -137,6 +137,9 @@ int decimalPlaces(double step) {
 }
 
 std::string glfwKeyName(int key) {
+	if (key == keys::mouseKey(ImGuiMouseButton_Middle)) return "MMB";
+	if (key > keys::mouseKey(ImGuiMouseButton_Middle) && key <= keys::mouseKey(keys::LAST_MOUSE_BUTTON))
+		return "Mouse " + std::to_string(key - keys::FIRST_MOUSE_KEY + 1);
 	switch (key) {
 	case 0:
 		return "None";

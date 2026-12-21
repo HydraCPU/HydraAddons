@@ -2,6 +2,7 @@ package com.hydraaddons.combat
 
 import com.hydraaddons.combat.AutoClickerModule as Clicker
 import com.hydraaddons.gui.GuiController
+import com.hydraaddons.gui.MouseBinding
 import com.hydraaddons.mixin.KeyMappingAccessor
 import com.hydraaddons.mixin.MinecraftInvoker
 import com.hydraaddons.module.ModuleRegistry
@@ -44,7 +45,16 @@ object AutoClickerService {
 		if (state.int(Clicker.MODE) == Clicker.HOLD) {
 			return action == GLFW.GLFW_REPEAT && heldKey != null && heldKey == InputConstants.getKey(event)
 		}
-		if (event.input() != state.int(Clicker.KEY) || action == GLFW.GLFW_RELEASE) return false
+		return onToggleKey(event.input(), action)
+	}
+
+	fun onMouseButton(button: Int, action: Int): Boolean {
+		if (!state.enabled || state.int(Clicker.MODE) != Clicker.TOGGLE) return false
+		return onToggleKey(MouseBinding.key(button), action)
+	}
+
+	private fun onToggleKey(key: Int, action: Int): Boolean {
+		if (key <= 0 || key != state.int(Clicker.KEY) || action == GLFW.GLFW_RELEASE) return false
 		val mc = Minecraft.getInstance()
 		if (!canRun(mc)) return false
 		if (action == GLFW.GLFW_PRESS) {

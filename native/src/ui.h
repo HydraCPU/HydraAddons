@@ -31,6 +31,8 @@ struct ModuleUi {
 	std::string category;
 	std::string section;
 	bool settingsOnly = false;
+	std::string menuKey;
+	bool canBind() const { return !settingsOnly || !menuKey.empty(); }
 	int bindKey = 0;
 	bool holdBind = false;
 	bool enabled = false;
@@ -125,6 +127,7 @@ class AppUi {
 			   ImFont* regular, ImFont* semibold);
 	bool onRawKey(int key, int action) { return state.onRawKey(key, action); }
 	bool isOpenRequested() const { return state.openRequested; }
+	bool isCapturingBinding() const { return !state.captureModule.empty(); }
 	void requestOpen(bool value) { state.requestOpen(value); }
 	void cancelInput() { state.cancelInput(); }
 

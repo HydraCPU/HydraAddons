@@ -168,6 +168,19 @@ void enqueue(RawInput input) {
 	g.pendingInputs.push_back(input);
 }
 
+void applyMouseButton(ImGuiIO& io, const RawInput& input, int width, int height) {
+	const int button = input.a;
+	const bool pressed = input.b != 0;
+	if (button < 0 || button > keys::LAST_MOUSE_BUTTON) return;
+	const bool bindMiddle = button == ImGuiMouseButton_Middle && pressed && g.app.isCapturingBinding();
+	if (button > ImGuiMouseButton_Middle || bindMiddle) {
+		if (pressed) g.app.onRawKey(keys::mouseKey(button), keys::PRESS);
+		return;
+	}
+	io.AddMousePosEvent(input.relativeX * width, input.relativeY * height);
+	io.AddMouseButtonEvent(button, pressed);
+}
+
 void applyInput(float mouseX, float mouseY, int width, int height) {
 	ImGuiIO& io = ImGui::GetIO();
 	while (!g.pendingInputs.empty()) {
@@ -175,8 +188,7 @@ void applyInput(float mouseX, float mouseY, int width, int height) {
 		g.pendingInputs.pop_front();
 		switch (input.kind) {
 			case InputKind::MouseButton:
-				io.AddMousePosEvent(input.relativeX * width, input.relativeY * height);
-				io.AddMouseButtonEvent(input.a, input.b != 0);
+				applyMouseButton(io, input, width, height);
 				return;
 			case InputKind::Scroll:
 				io.AddMouseWheelEvent(0.0f, input.scroll);
@@ -265,6 +277,7 @@ std::string render(int width, int height, float mouseX, float mouseY, VkFormat f
 	auto events = g.app.collectEvents();
 	if (g.glMode) opengl::draw();
 	else if (!g.vulkan.present(image, width, height, wait)) throw std::runtime_error("Could not submit Vulkan UI");
+	if (menu && !g.app.isOpenRequested()) resetMenu();
 	return events;
 }
 

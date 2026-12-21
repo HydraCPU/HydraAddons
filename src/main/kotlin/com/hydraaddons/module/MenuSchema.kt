@@ -2,6 +2,7 @@ package com.hydraaddons.module
 
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
+import com.hydraaddons.gui.GuiModule
 import com.hydraaddons.slayer.general.SlayerVisibility
 
 internal object MenuSchema {
@@ -45,6 +46,7 @@ internal object MenuSchema {
 		item.addProperty("category", module.category.name)
 		module.section?.let { item.addProperty("section", it) }
 		item.addProperty("settingsOnly", module.settingsOnly)
+		if (module.id == GuiModule.ID) item.addProperty("menuKey", GuiModule.OPEN)
 		item.addProperty("enabled", state.configuredEnabled)
 		item.addProperty("bindKey", state.bindKey)
 		item.addProperty("holdBind", state.holdBind)

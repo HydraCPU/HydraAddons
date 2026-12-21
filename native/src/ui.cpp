@@ -129,6 +129,10 @@ std::string MenuState::collectEvents() {
 
 void MenuState::setModuleBinding(ModuleUi& module, int key, bool hold) {
 	module.bindKey = key;
+	if (!module.menuKey.empty()) {
+		events.push_back({"value", module.id, module.menuKey, std::to_string(key)});
+		return;
+	}
 	module.holdBind = hold;
 	events.push_back({"bind", module.id, hold ? "1" : "0", std::to_string(key)});
 }
@@ -136,7 +140,7 @@ void MenuState::setModuleBinding(ModuleUi& module, int key, bool hold) {
 void MenuState::applyBinding(int key) {
 	if (captureSetting.empty()) {
 		auto* module = findModule(captureModule);
-		if (module && !module->settingsOnly) setModuleBinding(*module, key, module->holdBind);
+		if (module && module->canBind()) setModuleBinding(*module, key, module->holdBind);
 	} else if (auto* target = findSetting(captureModule, captureSetting)) {
 		target->key = key;
 		target->value = key;
@@ -157,8 +161,13 @@ bool MenuState::onRawKey(int glfwKey, int action) {
 		}
 		return true;
 	}
-	if (glfwKey == keys::ESCAPE && action == keys::PRESS) {
-		if (search.focused || search.text[0]) {
+	if (action != keys::PRESS || glfwKey <= 0) return false;
+	const bool escape = glfwKey == keys::ESCAPE;
+	const bool shortcut = !search.focused && std::any_of(modules.begin(), modules.end(), [glfwKey](const ModuleUi& module) {
+		return !module.menuKey.empty() && module.bindKey == glfwKey;
+	});
+	if (escape || shortcut) {
+		if (escape && (search.focused || search.text[0])) {
 			search.reset();
 			setPanel("");
 			return true;
@@ -206,6 +215,9 @@ void AppUi::frame(ImDrawList* drawList, ImVec2 origin, ImVec2 size, float deltaT
 	const PanelLayout panel(frame);
 	drawModules(frame, panel);
 	drawPanel(frame, panel);
+	if (frame.clickedMiddle && !frame.clickConsumed && state.captureModule.empty()) {
+		state.onRawKey(keys::mouseKey(ImGuiMouseButton_Middle), keys::PRESS);
+	}
 	drawList->PopClipRect();
 	drawList->AddRect(winMin, winMax, rgba(255, 255, 255, 26 * alpha), radius);
 	if (frame.mouseReleased && state.draggingSlider) {

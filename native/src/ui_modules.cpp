@@ -113,15 +113,16 @@ static ImU32 withAlpha(ImU32 color, float factor) {
 static float drawModuleBind(MenuFrame& frame, ModuleUi& module, ImVec2 toggleMin, bool visible) {
 	const bool listening = frame.state.captureModule == module.id && frame.state.captureSetting.empty();
 	const bool capturing = frame.state.bindVisual == module.id && frame.state.bindPhase > 0.0f;
-	if (module.settingsOnly || (!visible && !listening && !capturing && !module.bindKey)) return toggleMin.x;
+	const bool menu = !module.menuKey.empty();
+	if (!module.canBind() || (!menu && !visible && !listening && !capturing && !module.bindKey)) return toggleMin.x;
 
-	const bool hasKey = module.bindKey != 0;
+	const bool hasKey = module.bindKey != 0 || menu;
 	const std::string label = hasKey ? glfwKeyName(module.bindKey) : "";
 	const float size = std::round(11.0f * frame.scale);
 	const float textWidth = frame.regular->CalcTextSizeA(size, FLT_MAX, 0.0f, label.c_str()).x;
 	const float targetWidth = std::max(20.0f, textWidth / frame.scale + 10.0f);
 	const float width = frame.state.anim("bindwidth|" + module.id, targetWidth, kAnimFast, frame.deltaTime) * frame.scale;
-	const float right = toggleMin.x - 10.0f * frame.scale;
+	const float right = toggleMin.x + (menu ? 36.0f : -10.0f) * frame.scale;
 	const ImVec2 min(right - width, toggleMin.y);
 	const ImVec2 max(right, toggleMin.y + 20.0f * frame.scale);
 	const ImVec2 center((min.x + max.x) * 0.5f, (min.y + max.y) * 0.5f);
@@ -165,7 +166,7 @@ static float drawModuleBind(MenuFrame& frame, ModuleUi& module, ImVec2 toggleMin
 		frame.drawList->AddLine(ImVec2(min.x + radius, y), ImVec2(max.x - radius, y), ink, frame.scale);
 	}
 	if (hovered && frame.clickedLeft && !frame.clickConsumed) {
-		if (ImGui::IsKeyDown(ImGuiKey_LeftShift)) {
+		if (!menu && ImGui::IsKeyDown(ImGuiKey_LeftShift)) {
 			frame.state.setModuleBinding(module, module.bindKey, !module.holdBind);
 		} else {
 			frame.state.captureModule = module.id;
@@ -179,7 +180,7 @@ static void drawCard(MenuFrame& frame, ModuleUi& module, ImVec2 cardMin, float c
 	const ImVec2 cardMax(cardMin.x + cardW, cardMin.y + cardH);
 	const bool hovered = inRect(frame.mouse, cardMin, cardMax);
 	const bool selected = frame.state.openModule == module.id;
-	if (hovered && frame.clickedMiddle && !frame.clickConsumed && !module.settingsOnly) {
+	if (hovered && frame.clickedMiddle && !frame.clickConsumed && module.canBind()) {
 		frame.state.captureModule = module.id;
 		frame.clickConsumed = true;
 	}
@@ -212,10 +213,10 @@ static void drawCard(MenuFrame& frame, ModuleUi& module, ImVec2 cardMin, float c
 	centerTextBlock(frame.drawList, firstLabelVertex, (cardMin.y + cardMax.y) * 0.5f);
 	frame.drawList->PopClipRect();
 
-	if (module.settingsOnly) {
+	if (module.settingsOnly && module.menuKey.empty()) {
 		drawIcon(frame.drawList, "sliders", ImVec2(cardMax.x - 32.0f * frame.scale, cardMin.y + cardH * 0.5f),
 				 15.0f * frame.scale, mixColor(frame.textMuted, frame.textWhite, hoverAnim), 1.4f * frame.scale);
-	} else {
+	} else if (!module.settingsOnly) {
 		const bool overToggle = inRect(frame.mouse, toggleMin,
 									   ImVec2(toggleMin.x + 36.0f * frame.scale, toggleMin.y + 20.0f * frame.scale));
 		const float toggleHover =

@@ -1,5 +1,6 @@
 package com.hydraaddons.mixin;
 
+import com.hydraaddons.combat.AutoClickerService;
 import com.hydraaddons.gui.GuiController;
 import com.hydraaddons.gui.UiErrors;
 import net.minecraft.client.MouseHandler;
@@ -13,17 +14,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public class MouseHandlerMixin {
 	@Inject(method = "onButton", at = @At("HEAD"), cancellable = true)
 	private void hydraaddons_onButton(long window, MouseButtonInfo info, int action, CallbackInfo callback) {
-		if (!GuiController.INSTANCE.isOpen()) return;
 		try {
-			int button = info.button();
-			if (button >= 0 && button <= 2) {
-				GuiController.INSTANCE.onMouseButton(button, action == 1);
+			if (GuiController.INSTANCE.onMouseButton(info.button(), action) ||
+				AutoClickerService.INSTANCE.onMouseButton(info.button(), action)) {
+				callback.cancel();
 			}
 		} catch (RuntimeException | LinkageError error) {
 			UiErrors.report("onButton", error);
-		}
-		if (GuiController.INSTANCE.isOpen()) {
-			callback.cancel();
 		}
 	}
 
