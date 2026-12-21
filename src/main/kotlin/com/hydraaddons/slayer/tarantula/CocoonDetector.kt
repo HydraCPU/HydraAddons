@@ -31,52 +31,64 @@ object CocoonDetector {
 	private const val FALLBACK_TOP = 1.25
 	private val TIMER_PATTERN = Regex("""\d+s\s+\d+/\d+""")
 
-	fun detect(labels: List<CocoonLabel>, parts: List<CocoonPart> = emptyList()): List<AABB> {
+	private val timerOrder = compareBy<Candidate>({ it.position.x }, { it.position.y }, { it.position.z })
+
+	fun couldBeLabel(text: String): Boolean = '/' in text || '!' in text
+
+	fun detect(labels: Iterable<CocoonLabel>, parts: Iterable<CocoonPart> = emptyList()): List<AABB> {
 		val shootMe = mutableListOf<Vec3>()
-		val candidateTimers = mutableListOf<CocoonLabel>()
+		val timers = mutableListOf<CocoonLabel>()
 		for (label in labels) {
-			val clean = SlayerNames.stripFormatting(label.text).trim()
+			if (!couldBeLabel(label.text)) continue
+			val clean = SlayerNames.stripFormatting(label.text)
 			when {
 				clean.equals("SHOOT ME!", ignoreCase = true) -> shootMe.add(label.position)
-				TIMER_PATTERN.matches(clean) -> candidateTimers.add(label)
+				TIMER_PATTERN.matches(clean) -> timers.add(label)
 			}
 		}
-		if (candidateTimers.isEmpty()) return emptyList()
-		val validTimers = candidateTimers.mapNotNull { timer ->
-			val nearShoot = shootMe.any { it.distanceToSqr(timer.position) <= PAIR_RADIUS_SQUARED }
-			if (nearShoot || timer.hasHead) timer.position else null
-		}
-		if (validTimers.isEmpty()) return emptyList()
-		val assignedParts = Array(validTimers.size) { mutableListOf<CocoonPart>() }
+		if (timers.isEmpty()) return emptyList()
+		val candidates = timers.mapNotNull { timer ->
+			val marked = shootMe.any { it.distanceToSqr(timer.position) <= PAIR_RADIUS_SQUARED }
+			if (marked || timer.hasHead) Candidate(timer.position, marked) else null
+		}.distinctBy { it.position }.sortedWith(timerOrder)
+		if (candidates.isEmpty()) return emptyList()
 		for (part in parts) {
-			val owner = findOwningTimer(part, validTimers)
-			if (owner >= 0) assignedParts[owner].add(part)
+			findOwningTimer(part, candidates)?.parts?.add(part)
 		}
-		return validTimers.indices.map { index ->
-			buildBox(validTimers[index], assignedParts[index])
+		return candidates.mapNotNull { timer ->
+			if (timer.marked || timer.hasStack()) buildBox(timer.position, timer.parts) else null
 		}
 	}
 
-	private fun findOwningTimer(part: CocoonPart, timers: List<Vec3>): Int {
-		var bestIndex = -1
+	private class Candidate(val position: Vec3, val marked: Boolean) {
+		val parts = mutableListOf<CocoonPart>()
+
+		fun hasStack(): Boolean {
+			if (parts.size < 2) return false
+			return parts.maxOf { it.position.y } - parts.minOf { it.position.y } >= 0.1
+		}
+	}
+
+	private fun findOwningTimer(part: CocoonPart, timers: List<Candidate>): Candidate? {
+		var best: Candidate? = null
 		var bestVertical = Double.POSITIVE_INFINITY
 		var bestHorizontal = Double.POSITIVE_INFINITY
-		for (i in timers.indices) {
-			val timer = timers[i]
-			val dx = part.position.x - timer.x
-			val dz = part.position.z - timer.z
+		for (timer in timers) {
+			val dx = part.position.x - timer.position.x
+			val dz = part.position.z - timer.position.z
 			val horizontal = dx * dx + dz * dz
 			if (horizontal > PART_HORIZONTAL_SQUARED) continue
-			val below = timer.y - part.position.y
-			if (below < PART_ABOVE_TOLERANCE || below > PART_BELOW_RANGE) continue
+			val below = timer.position.y - part.position.y
+			if (timer.marked && below < PART_ABOVE_TOLERANCE) continue
 			val vertical = abs(below)
+			if (vertical > PART_BELOW_RANGE) continue
 			if (vertical < bestVertical - 1e-6 || (abs(vertical - bestVertical) <= 1e-6 && horizontal < bestHorizontal)) {
 				bestVertical = vertical
 				bestHorizontal = horizontal
-				bestIndex = i
+				best = timer
 			}
 		}
-		return bestIndex
+		return best
 	}
 
 	private fun buildBox(timer: Vec3, ownedParts: List<CocoonPart>): AABB {
@@ -115,12 +127,12 @@ object CocoonDetector {
 		ownBoss: Vec3?,
 		foreignBosses: List<Vec3>,
 	): List<AABB> {
-		if (ownOnly && !hasEncounter) return emptyList()
-		if (!ownOnly || ownBoss == null) return boxes
+		if (!ownOnly) return boxes
+		if (!hasEncounter || ownBoss == null) return emptyList()
 		return boxes.filter { box ->
 			val center = box.center
 			val ownDist = center.distanceToSqr(ownBoss)
-			ownDist <= OWN_BOSS_RADIUS_SQUARED && foreignBosses.none { center.distanceToSqr(it) < ownDist }
+			ownDist <= OWN_BOSS_RADIUS_SQUARED && foreignBosses.none { center.distanceToSqr(it) <= ownDist + 1e-6 }
 		}
 	}
 

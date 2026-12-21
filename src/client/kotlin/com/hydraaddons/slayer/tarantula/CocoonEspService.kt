@@ -15,91 +15,57 @@ import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 
 object CocoonEspService {
-	private const val OWN_BOSS_TTL_MS = 5_000L
+	private val schedule = CocoonScanSchedule()
 	private val state = requireNotNull(ModuleRegistry.state(CocoonEspModule.ID))
 	@Volatile
 	private var boxes: List<AABB> = emptyList()
 	private var style: GizmoStyle? = null
 	private var styleVersion = -1L
-	private var encounter: Long? = null
-	private var lastOwnBoss: Vec3? = null
-	private var lastOwnBossAt = 0L
-
-	private fun now() = System.nanoTime() / 1_000_000L
 
 	fun clear() {
 		boxes = emptyList()
-		encounter = null
-		lastOwnBoss = null
-		lastOwnBossAt = 0L
+		schedule.clear()
 	}
 
 	fun tick(level: ClientLevel, player: LocalPlayer) {
-		if (!state.enabled) {
-			if (boxes.isNotEmpty() || encounter != null || lastOwnBoss != null) clear()
-			return
-		}
+		if (!state.enabled) return clear()
 		val ownOnly = state.int(CocoonEspModule.TARGET) == CocoonEspModule.TARGET_OWN
-		val current = if (ownOnly) SlayerFocusService.tarantulaEncounter() else null
-		if (current != encounter) {
-			boxes = emptyList()
-			lastOwnBoss = null
-			lastOwnBossAt = 0L
-			encounter = current
-		}
-		if (ownOnly && current == null) {
-			if (boxes.isNotEmpty()) boxes = emptyList()
-			return
-		}
+		val encounter = if (ownOnly) SlayerFocusService.tarantulaEncounter() ?: return clear() else null
+		if (!schedule.due(encounter, boxes.isNotEmpty())) return
+
 		val area = player.boundingBox.inflate(CocoonDetector.SCAN_RADIUS)
-		val labels = mutableListOf<CocoonLabel>()
-		val parts = mutableListOf<CocoonPart>()
-		for (stand in level.getEntitiesOfClass(ArmorStand::class.java, area) { it.isAlive }) {
-			val hasHead = !stand.getItemBySlot(EquipmentSlot.HEAD).isEmpty
-			if (stand.hasCustomName()) {
-				labels.add(CocoonLabel(stand.position(), stand.customName?.string.orEmpty(), hasHead))
-			}
-			if (hasHead) {
-				parts.add(CocoonPart(stand.position(), stand.bbHeight.toDouble()))
-			}
+		val detected = detect(level, area)
+		boxes = if (ownOnly && detected.isNotEmpty()) {
+			filterOwned(level, area, player.gameProfile.name(), detected)
+		} else detected
+	}
+
+	private fun detect(level: ClientLevel, area: AABB): List<AABB> {
+		val stands = level.getEntitiesOfClass(ArmorStand::class.java, area) { it.isAlive }
+		val labels = stands.asSequence().mapNotNull { stand ->
+			val text = stand.customName?.string ?: return@mapNotNull null
+			if (!CocoonDetector.couldBeLabel(text)) return@mapNotNull null
+			CocoonLabel(stand.position(), text, !stand.getItemBySlot(EquipmentSlot.HEAD).isEmpty)
 		}
-		val detected = CocoonDetector.detect(labels, parts)
-		if (detected.isEmpty()) {
-			if (boxes.isNotEmpty()) boxes = emptyList()
-			return
-		}
-		if (!ownOnly) {
-			boxes = detected
-			return
-		}
-		val time = now()
-		val playerName = player.gameProfile.name()
+		val parts = stands.asSequence().filter { !it.getItemBySlot(EquipmentSlot.HEAD).isEmpty }
+			.map { CocoonPart(it.position(), it.bbHeight.toDouble()) }
+		return CocoonDetector.detect(labels.asIterable(), parts.asIterable())
+	}
+
+	private fun filterOwned(level: ClientLevel, area: AABB, playerName: String, detected: List<AABB>): List<AABB> {
 		var ownBoss: Vec3? = null
 		val foreignBosses = mutableListOf<Vec3>()
 		for (spider in level.getEntitiesOfClass(Spider::class.java, area) { it.isAlive }) {
 			val target = SlayerTracker.ownedBoss(level, spider) ?: continue
 			if (target.bossName !in TARANTULA_BOSSES) continue
-			val owner = target.owner ?: continue
-			if (owner.equals(playerName, ignoreCase = true) && !target.ownershipAmbiguous) {
+			if (!target.ownershipAmbiguous && target.owner.equals(playerName, ignoreCase = true)) {
+				if (ownBoss != null) return emptyList()
 				ownBoss = spider.position()
-				lastOwnBoss = ownBoss
-				lastOwnBossAt = time
 			} else {
 				foreignBosses.add(spider.position())
 			}
 		}
-		if (ownBoss == null && time - lastOwnBossAt <= OWN_BOSS_TTL_MS) {
-			ownBoss = lastOwnBoss
-		} else if (ownBoss == null) {
-			lastOwnBoss = null
-		}
-		boxes = CocoonDetector.filterBoxes(
-			boxes = detected,
-			ownOnly = true,
-			hasEncounter = true,
-			ownBoss = ownBoss,
-			foreignBosses = foreignBosses,
-		)
+		return CocoonDetector.filterBoxes(detected, ownOnly = true, hasEncounter = true, ownBoss, foreignBosses)
 	}
 
 	fun emit() {

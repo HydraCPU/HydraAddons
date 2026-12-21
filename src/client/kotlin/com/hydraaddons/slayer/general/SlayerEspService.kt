@@ -27,7 +27,7 @@ object SlayerEspService {
 		return if (bosses || minibosses) SlayerEspSettings(bosses, minibosses) else null
 	}
 
-	private fun styleFor(role: SlayerRole?): GizmoStyle? {
+	private fun styleFor(role: SlayerRole): GizmoStyle? {
 		val version = ModuleRegistry.version
 		if (styleVersion != version) {
 			bossStyle = SlayerEspModule.appearance(state, SlayerRole.BOSS)?.toGizmoStyle()
@@ -46,10 +46,10 @@ object SlayerEspService {
 		val level = mc.level ?: return
 		val partialTick = mc.deltaTracker.getGameTimeDeltaPartialTick(false)
 		val snapshot = SlayerTracker.snapshot
-		for ((id, uuid) in snapshot.targets) {
-			val style = styleFor(snapshot.targetRoles[id]) ?: continue
+		for ((id, target) in snapshot.targets) {
+			val style = styleFor(target.role) ?: continue
 			val entity = level.getEntity(id) as? LivingEntity ?: continue
-			if (entity.uuid != uuid || !entity.isAlive) continue
+			if (entity.uuid != target.uuid || !entity.isAlive) continue
 			val shiftX = SlayerEspPolicy.interpolationShift(entity.xOld, entity.x, partialTick)
 			val shiftY = SlayerEspPolicy.interpolationShift(entity.yOld, entity.y, partialTick)
 			val shiftZ = SlayerEspPolicy.interpolationShift(entity.zOld, entity.z, partialTick)
