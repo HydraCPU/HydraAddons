@@ -16,6 +16,11 @@ internal object MenuEvents {
 				"toggle" -> if (parts.size >= 4) {
 					if (ModuleRegistry.setEnabled(parts[1], parts[3] == "1")) changed = true
 				}
+				"position" -> if (parts.size == 5) {
+					val x = parts[3].toIntOrNull() ?: continue
+					val y = parts[4].toIntOrNull() ?: continue
+					if (ModuleRegistry.setValue(parts[1], parts[2], HudPosition(x, y))) changed = true
+				}
 				"range" -> if (parts.size == 5) {
 					val low = parts[3].toIntOrNull() ?: continue
 					val high = parts[4].toIntOrNull() ?: continue

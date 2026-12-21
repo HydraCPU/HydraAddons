@@ -4,6 +4,7 @@ import com.google.gson.GsonBuilder
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import com.hydraaddons.gui.HudPosition
 import com.hydraaddons.module.ModuleRegistry
 import com.hydraaddons.module.ModuleState
 import com.hydraaddons.module.SettingSpec
@@ -36,6 +37,7 @@ internal object ConfigJson {
 	}
 
 	private fun decodeValue(spec: SettingSpec, raw: JsonElement): Any = when (spec) {
+		is SettingSpec.Position -> HudPosition(raw.asJsonObject["x"].asInt, raw.asJsonObject["y"].asInt)
 		is SettingSpec.Toggle -> boolean(raw)
 		is SettingSpec.Range -> {
 			val pair = raw.asJsonArray

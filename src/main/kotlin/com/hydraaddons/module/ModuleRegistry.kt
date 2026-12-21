@@ -8,6 +8,7 @@ import com.hydraaddons.slayer.general.SlayerEspModule
 import com.hydraaddons.slayer.general.SlayerFocusModule
 import com.hydraaddons.slayer.general.SlayerTracersModule
 import com.hydraaddons.slayer.general.SlayerVisibility
+import com.hydraaddons.slayer.general.info.SlayerInfoModule
 import com.hydraaddons.slayer.voidgloom.SlayerAutoSwapModule
 import com.hydraaddons.visuals.HideArmorModule
 
@@ -21,6 +22,7 @@ object ModuleRegistry {
 		SlayerEspModule.build(),
 		SlayerAlertsModule.build(),
 		SlayerTracersModule.build(),
+		SlayerInfoModule.build(),
 		SlayerVisibility.build(),
 		SlayerAutoSwapModule.build(),
 	)

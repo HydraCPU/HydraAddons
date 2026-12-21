@@ -15,7 +15,7 @@ static float optionListHeight(const SettingUi& setting) {
 }
 
 float rowHeight(const MenuFrame& frame, const SettingUi& setting) {
-	if (setting.type == "TOGGLE") return 46.f * frame.scale;
+	if (setting.type == "TOGGLE" || setting.type == "POSITION") return 46.f * frame.scale;
 	if (setting.type == "RANGE" || setting.type == "SLIDER") return 54.f * frame.scale;
 	if (setting.type != "DROPDOWN" || setting.options.empty()) return fieldStride * frame.scale;
 	return (fieldStride + listGap * setting.expansion + optionListHeight(setting)) * frame.scale;
@@ -244,10 +244,29 @@ static void slider(MenuFrame& frame, const PanelLayout& panel, ModuleUi& module,
 	drawThumb(right);
 }
 
+static void positionButton(MenuFrame& frame, const PanelLayout& panel, ModuleUi& module, SettingUi& setting, float y) {
+	const float s = frame.scale;
+	const ImVec2 min(panel.contentX, y + 8 * s);
+	const ImVec2 max(min.x + panel.contentWidth, y + 38 * s);
+	const bool over = inRect(frame.mouse, min, max) && frame.mouse.y >= panel.listTop && frame.mouse.y < panel.listBottom;
+	frame.drawList->AddRectFilled(min, max, rgba(255, 255, 255, (over ? 27 : 14) * frame.alpha), 7 * s);
+	frame.drawList->AddRect(min, max, frame.borderStrong, 7 * s);
+	const float width = frame.semibold->CalcTextSizeA(frame.labelSize, FLT_MAX, 0, setting.label.c_str()).x;
+	drawCenteredText(frame.drawList, frame.semibold, frame.labelSize, {(min.x + max.x - width) / 2, y + 23 * s},
+					 frame.textWhite, setting.label.c_str());
+	if (over && frame.clickedLeft && !frame.clickConsumed) {
+		frame.clickConsumed = true;
+		frame.state.cancelInput();
+		frame.state.editor = {module.id, setting.id};
+	}
+}
+
 void drawSetting(MenuFrame& frame, const PanelLayout& panel, ModuleUi& module, SettingUi& setting, float rowY) {
 	const std::string animationKey = module.id + "|" + setting.id;
 
-	if (setting.type == "TOGGLE")
+	if (setting.type == "POSITION")
+		positionButton(frame, panel, module, setting, rowY);
+	else if (setting.type == "TOGGLE")
 		toggle(frame, panel, module, setting, rowY, animationKey);
 	else if (setting.type == "KEYBIND")
 		keybind(frame, panel, module, setting, rowY, animationKey);

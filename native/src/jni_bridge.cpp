@@ -49,6 +49,14 @@ JNIEXPORT void JNICALL Java_com_hydraaddons_nativebridge_NativeUi_shutdownNative
 	hydra::shutdownRenderer();
 }
 
+JNIEXPORT void JNICALL Java_com_hydraaddons_nativebridge_NativeUi_setPanelNative(JNIEnv* env, jobject, jstring json) {
+	try {
+		hydra::setPanelData(toStdString(env, json));
+	} catch (const std::exception& error) {
+		env->ThrowNew(env->FindClass("java/lang/IllegalArgumentException"), error.what());
+	}
+}
+
 JNIEXPORT void JNICALL Java_com_hydraaddons_nativebridge_NativeUi_setSchema(JNIEnv* env, jobject, jstring json) {
 	try {
 		hydra::setSchema(toStdString(env, json));

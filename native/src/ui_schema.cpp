@@ -5,6 +5,18 @@ namespace hydra {
 
 using json = nlohmann::json;
 
+void HudPanel::load(const std::string& text) {
+	const auto data = nlohmann::ordered_json::parse(text);
+	HudPanel next;
+	next.title = data.at("title").get<std::string>();
+	next.status = data.at("status").get<std::string>();
+	next.visible = data.at("visible").get<bool>();
+	next.background = data.at("background").get<bool>();
+	next.anchor = {data.at("x").get<int>() / 10000.f, data.at("y").get<int>() / 10000.f};
+	for (const auto& [key, value] : data.at("rows").items()) next.rows.push_back({key, value.get<std::string>()});
+	*this = std::move(next);
+}
+
 static SettingUi readSetting(const json& s) {
 	SettingUi setting;
 	setting.id = s.value("id", "");

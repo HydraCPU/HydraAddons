@@ -1,11 +1,14 @@
 package com.hydraaddons.module
 
+import com.hydraaddons.gui.HudPosition
+
 enum class SettingType {
 	TOGGLE,
 	SLIDER,
 	RANGE,
 	DROPDOWN,
 	KEYBIND,
+	POSITION,
 }
 
 sealed class SettingSpec(
@@ -13,6 +16,8 @@ sealed class SettingSpec(
 	val label: String,
 	val type: SettingType,
 ) {
+	class Position(id: String, label: String, val default: HudPosition) : SettingSpec(id, label, SettingType.POSITION)
+
 	class Toggle(id: String, label: String, val default: Boolean) : SettingSpec(id, label, SettingType.TOGGLE)
 
 	class Slider(
@@ -60,6 +65,7 @@ sealed class SettingSpec(
 
 object SpecDefaults {
 	fun value(spec: SettingSpec): Any = when (spec) {
+		is SettingSpec.Position -> spec.default
 		is SettingSpec.Toggle -> spec.default
 		is SettingSpec.Slider -> spec.default
 		is SettingSpec.Range -> spec.default
@@ -68,6 +74,7 @@ object SpecDefaults {
 	}
 
 	fun clamp(spec: SettingSpec, raw: Any): Any = when (spec) {
+		is SettingSpec.Position -> (raw as? HudPosition)?.bounded() ?: spec.default
 		is SettingSpec.Toggle -> raw as? Boolean ?: spec.default
 		is SettingSpec.Range -> spec.normalize(raw as? IntRange ?: spec.default)
 		is SettingSpec.Slider -> {

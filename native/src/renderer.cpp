@@ -257,7 +257,7 @@ void drawMenu(float scale, float dt) {
 
 std::string render(int width, int height, float mouseX, float mouseY, VkFormat format, long long image, long long& wait, const HudAlert& alert) {
 	const bool menu = g.app.isOpenRequested();
-	if ((!menu && alert.text.empty()) || width <= 0 || height <= 0) return {};
+	if ((!menu && alert.text.empty() && !g.app.menu().panel.visible) || width <= 0 || height <= 0) return {};
 	const float scale = std::clamp(height / 900.0f, 0.75f, 2.5f);
 	initialize(scale, format);
 	if (menu) applyInput(mouseX, mouseY, width, height);
@@ -272,7 +272,10 @@ std::string render(int width, int height, float mouseX, float mouseY, VkFormat f
 	io.DeltaTime = frameTime();
 	ImGui::NewFrame();
 	if (menu) drawMenu(scale, io.DeltaTime);
-	else drawAlert(alert, scale, io.DisplaySize);
+	else {
+		drawHudPanel(g.app.menu(), ImGui::GetForegroundDrawList(), io.DisplaySize, scale, g.fontRegular, g.fontSemi);
+		if (!alert.text.empty()) drawAlert(alert, scale, io.DisplaySize);
+	}
 	ImGui::Render();
 	auto events = g.app.collectEvents();
 	if (g.glMode) opengl::draw();
@@ -307,6 +310,11 @@ void shutdownRenderer() {
 void invalidateSwapchain() {
 	std::lock_guard lock(g.mutex);
 	if (!g.glMode) g.vulkan.invalidate();
+}
+
+void setPanelData(const std::string& json) {
+	std::lock_guard lock(g.mutex);
+	g.app.menu().panel.load(json);
 }
 
 void setSchema(const std::string& json) {

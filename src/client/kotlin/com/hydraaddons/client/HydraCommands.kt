@@ -1,5 +1,6 @@
 package com.hydraaddons.client
 
+import com.hydraaddons.slayer.general.info.BossCountCommand
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal
 
@@ -11,7 +12,7 @@ object HydraCommands {
 					openMenu()
 					1
 				}
-				dispatcher.register(root)
+				dispatcher.register(root.then(BossCountCommand.branch()))
 			}
 		}
 	}

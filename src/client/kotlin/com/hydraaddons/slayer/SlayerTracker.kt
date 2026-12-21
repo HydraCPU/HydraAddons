@@ -101,6 +101,17 @@ object SlayerTracker {
 		}
 	}
 
+	internal fun ownedBoss(level: ClientLevel, mob: LivingEntity): SlayerTarget? {
+		val name = when (mob) {
+			is RemotePlayer -> SlayerEntityResolver.vampireName(mob.gameProfile.name()) ?: return null
+			is Mob -> mob.customName?.string
+			else -> return null
+		}
+		val target = resolveTarget(level, mob, name)
+		if (target.role != SlayerRole.BOSS) return null
+		return resolveOwnership(level, mob, target, null)
+	}
+
 	private fun resolveTarget(level: ClientLevel, mob: LivingEntity, name: String?): SlayerTarget =
 		SlayerEntityResolver.resolve(mob.id, name) lookup@{ id ->
 			val stand = level.getEntity(id) as? ArmorStand ?: return@lookup null

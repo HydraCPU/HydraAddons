@@ -13,6 +13,7 @@ void initRenderer(long long instance, long long physicalDevice, long long device
 void initOpenGl(const std::string& fontDir);
 void shutdownRenderer();
 void setSchema(const std::string& json);
+void setPanelData(const std::string& json);
 std::string renderFrame(long long image, int width, int height, int format, float mouseX, float mouseY, long long& wait, const HudAlert& alert = {});
 std::string renderOpenGlFrame(int width, int height, float mouseX, float mouseY, const HudAlert& alert = {});
 void setOpen(bool open);

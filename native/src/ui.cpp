@@ -99,6 +99,7 @@ void MenuState::requestOpen(bool value) {
 }
 
 void MenuState::cancelInput() {
+	editor = {};
 	draggingSlider = false;
 	dragModule.clear();
 	dragSetting.clear();
@@ -151,6 +152,10 @@ void MenuState::applyBinding(int key) {
 
 bool MenuState::onRawKey(int glfwKey, int action) {
 	if (!openRequested) return false;
+	if (editor.active()) {
+		if (glfwKey == keys::ESCAPE && action == keys::PRESS) editor = {};
+		return true;
+	}
 	if (!captureModule.empty()) {
 		if (action == keys::RELEASE && pendingAlt != 0 && glfwKey == pendingAlt) {
 			applyBinding(glfwKey);
@@ -181,6 +186,10 @@ bool MenuState::onRawKey(int glfwKey, int action) {
 
 void AppUi::frame(ImDrawList* drawList, ImVec2 origin, ImVec2 size, float deltaTime, float openAlpha, float scale,
 				  ImFont* regular, ImFont* semibold) {
+	if (state.editor.active()) {
+		drawHudPanel(state, drawList, size, scale, regular, semibold);
+		return;
+	}
 	const float alpha = std::clamp(openAlpha, 0.0f, 1.0f);
 	if (alpha <= 0.001f || !state.findCategory(state.activeCategory)) return;
 	scale = std::min({scale, size.x / 940.0f, size.y / 560.0f});

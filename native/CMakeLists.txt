@@ -21,6 +21,7 @@ add_library(hydraaddons_native SHARED
 	src/vulkan_backend.cpp
 	src/ui.cpp
 	src/ui_schema.cpp
+	src/hud_panel.cpp
 	src/ui_search.cpp
 	src/ui_draw.cpp
 	src/ui_modules.cpp

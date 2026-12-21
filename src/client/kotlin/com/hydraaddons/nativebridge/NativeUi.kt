@@ -14,6 +14,8 @@ object NativeUi {
 
 	fun isAvailable(): Boolean = initialized && !failed && surfaceReady
 
+	private var lastPanel: String? = null
+
 	private inline fun <T> guarded(operation: String, fallback: T, action: () -> T): T {
 		try {
 			return action()
@@ -50,8 +52,17 @@ object NativeUi {
 	fun shutdown() {
 		if (!initialized) return
 		initialized = false
+		lastPanel = null
 		guarded("shutdown", Unit) { shutdownNative() }
 		surfaceReady = true
+	}
+
+	fun syncPanel(json: String) {
+		if (lastPanel === json || !isAvailable()) return
+		guarded("HUD sync", Unit) {
+			setPanelNative(json)
+			lastPanel = json
+		}
 	}
 
 	fun syncSchema(json: String): Boolean = isAvailable() && guarded("schema sync", false) {
@@ -111,6 +122,7 @@ object NativeUi {
 	private external fun initOpenGlNative(fontDir: String)
 	private external fun renderOpenGlNative(width: Int, height: Int, mouseX: Float, mouseY: Float, text: String?, alpha: Float): String?
 	private external fun shutdownNative()
+	private external fun setPanelNative(json: String)
 	private external fun setSchema(json: String)
 	private external fun renderNative(image: Long, width: Int, height: Int, format: Int, mouseX: Float, mouseY: Float, wait: LongBuffer, text: String?, alpha: Float): String?
 	private external fun setOpenNative(open: Boolean)

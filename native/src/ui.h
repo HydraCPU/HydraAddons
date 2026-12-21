@@ -4,6 +4,7 @@
 #include <vector>
 #include <unordered_map>
 #include "imgui.h"
+#include "hud_panel.h"
 
 namespace hydra {
 
@@ -72,6 +73,8 @@ struct ModuleSearch {
 
 struct MenuState {
 	ModuleSearch search;
+	HudPanel panel;
+	HudEditor editor;
 	void toggle(ModuleUi& module);
 	void loadSchema(const std::string& text);
 	std::string collectEvents();
@@ -121,6 +124,7 @@ struct MenuState {
 
 class AppUi {
   public:
+	MenuState& menu() { return state; }
 	void loadSchema(const std::string& text) { state.loadSchema(text); }
 	std::string collectEvents() { return state.collectEvents(); }
 	void frame(ImDrawList* drawList, ImVec2 origin, ImVec2 size, float deltaTime, float openAlpha, float scale,

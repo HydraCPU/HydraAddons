@@ -25,10 +25,12 @@ object GuiController {
 	private const val INACTIVE_CURSOR = -Float.MAX_VALUE
 	private var lifecycle: MenuLifecycle? = null
 	private var alerts: HudAlertSource? = null
+	private var panels: HudPanelSource? = null
 	private var lastSchemaVersion = -1L
 	private var pending: PendingSave? = null
 
-	fun configure(file: File, lifecycle: MenuLifecycle, alerts: HudAlertSource) {
+	fun configure(file: File, lifecycle: MenuLifecycle, alerts: HudAlertSource, panels: HudPanelSource) {
+		this.panels = panels
 		this.lifecycle = lifecycle
 		this.alerts = alerts
 		pending = PendingSave { ConfigManager.save(file) }
@@ -131,12 +133,15 @@ object GuiController {
 
 	private inline fun render(width: Int, height: Int, draw: (Float, Float, String?, Float) -> String) {
 		if (width <= 0 || height <= 0) return
+		val panel = panels?.panel
+		if (panel != null) NativeUi.syncPanel(panel.json)
 		if (!open) {
 			val now = System.nanoTime() / 1_000_000L
-			val alert = alerts?.current(now) ?: return
+			val alert = alerts?.current(now)
+			if (alert == null && panel?.visible != true) return
 			val mc = Minecraft.getInstance()
 			if (mc.level != null && mc.player != null && !mc.gui.hud.isHidden()) {
-				draw(INACTIVE_CURSOR, INACTIVE_CURSOR, alert.text, alert.opacity(now))
+				draw(INACTIVE_CURSOR, INACTIVE_CURSOR, alert?.text, alert?.opacity(now) ?: 0f)
 			}
 			return
 		}
