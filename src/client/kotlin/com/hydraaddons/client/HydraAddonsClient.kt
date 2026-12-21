@@ -1,10 +1,12 @@
 package com.hydraaddons.client
 
+import com.hydraaddons.combat.AutoClickerService
 import com.hydraaddons.gui.GuiController
-import com.hydraaddons.slayer.SlayerAlertsService
-import com.hydraaddons.slayer.SlayerAutoSwapService
-import com.hydraaddons.slayer.SlayerFocusService
+import com.hydraaddons.gui.MenuLifecycle
 import com.hydraaddons.slayer.SlayerTracker
+import com.hydraaddons.slayer.general.SlayerAlertsService
+import com.hydraaddons.slayer.general.SlayerFocusService
+import com.hydraaddons.slayer.voidgloom.SlayerAutoSwapService
 import net.fabricmc.api.ClientModInitializer
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLevelEvents
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents
@@ -12,10 +14,19 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents
 import net.fabricmc.loader.api.FabricLoader
 import org.slf4j.LoggerFactory
 
-object HydraAddonsClient : ClientModInitializer {
+object HydraAddonsClient : ClientModInitializer, MenuLifecycle {
+	override fun onMenuOpened() {
+		AutoClickerService.stop()
+		SlayerAutoSwapService.cancelPending()
+	}
+
+	override fun onFocusLost() {
+		SlayerAutoSwapService.cancelPending()
+	}
+
 	override fun onInitializeClient() {
 		val configFile = FabricLoader.getInstance().configDir.resolve("hydraaddons.json").toFile()
-		GuiController.configure(configFile)
+		GuiController.configure(configFile, this, SlayerAlertsService)
 		ClientReceiveMessageEvents.GAME.register { message, overlay ->
 			if (overlay) {
 				SlayerAutoSwapService.actionBar(message.string)

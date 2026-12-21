@@ -2,12 +2,12 @@ package com.hydraaddons.module
 
 import com.hydraaddons.combat.AutoClickerModule
 import com.hydraaddons.combat.AutoSprintModule
-import com.hydraaddons.slayer.SlayerAlertsModule
-import com.hydraaddons.slayer.SlayerAutoSwapModule
-import com.hydraaddons.slayer.SlayerEspModule
-import com.hydraaddons.slayer.SlayerFocusModule
-import com.hydraaddons.slayer.SlayerTracersModule
-import com.hydraaddons.slayer.SlayerVisibility
+import com.hydraaddons.slayer.general.SlayerAlertsModule
+import com.hydraaddons.slayer.general.SlayerEspModule
+import com.hydraaddons.slayer.general.SlayerFocusModule
+import com.hydraaddons.slayer.general.SlayerTracersModule
+import com.hydraaddons.slayer.general.SlayerVisibility
+import com.hydraaddons.slayer.voidgloom.SlayerAutoSwapModule
 import com.hydraaddons.visuals.HideArmorModule
 
 object ModuleRegistry {

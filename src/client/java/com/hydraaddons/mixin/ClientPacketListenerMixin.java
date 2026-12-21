@@ -1,6 +1,6 @@
 package com.hydraaddons.mixin;
 
-import com.hydraaddons.slayer.SlayerAutoSwapService;
+import com.hydraaddons.slayer.voidgloom.SlayerAutoSwapService;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.network.protocol.game.ClientboundSetActionBarTextPacket;
 import net.minecraft.network.protocol.game.ClientboundSoundPacket;

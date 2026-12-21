@@ -1,5 +1,18 @@
 package com.hydraaddons.slayer
 
+import com.hydraaddons.slayer.blaze.blazeRoster
+import com.hydraaddons.slayer.tarantula.tarantulaRoster
+import com.hydraaddons.slayer.vampire.vampireRoster
+import com.hydraaddons.slayer.voidgloom.voidgloomRoster
+import com.hydraaddons.slayer.wolf.wolfRoster
+import com.hydraaddons.slayer.zombie.zombieRoster
+
+internal class SlayerRoster(
+	val family: SlayerFamily,
+	val bosses: List<String>,
+	val minibosses: List<String> = emptyList(),
+)
+
 internal data class SlayerNameMatch(
 	val name: String,
 	val role: SlayerRole,
@@ -10,41 +23,17 @@ internal data class SlayerNameMatch(
 object SlayerNames {
 	private val COLOR_CODE = Regex("§.")
 
-	private val bosses = mapOf(
-		"revenant horror" to SlayerFamily.REVENANT,
-		"tarantula broodfather" to SlayerFamily.TARANTULA,
-		"sven packmaster" to SlayerFamily.SVEN,
-		"voidgloom seraph" to SlayerFamily.VOIDGLOOM,
-		"inferno demonlord" to SlayerFamily.INFERNO,
-		"bloodfiend" to SlayerFamily.BLOODFIEND,
-		"atoned horror" to SlayerFamily.REVENANT,
-		"conjoined brood" to SlayerFamily.TARANTULA,
-		"packmaster soul" to SlayerFamily.SVEN,
-	).map { (name, family) -> SlayerNameMatch(name, SlayerRole.BOSS, family) }
+	private val rosters = listOf(
+		zombieRoster, tarantulaRoster, wolfRoster, voidgloomRoster, blazeRoster, vampireRoster,
+	)
 
-	private val minibosses = mapOf(
-		"revenant sycophant" to SlayerFamily.REVENANT,
-		"revenant champion" to SlayerFamily.REVENANT,
-		"deformed revenant" to SlayerFamily.REVENANT,
-		"atoned revenant" to SlayerFamily.REVENANT,
-		"tarantula vermin" to SlayerFamily.TARANTULA,
-		"tarantula beast" to SlayerFamily.TARANTULA,
-		"mutant tarantula" to SlayerFamily.TARANTULA,
-		"pack enforcer" to SlayerFamily.SVEN,
-		"sven follower" to SlayerFamily.SVEN,
-		"sven alpha" to SlayerFamily.SVEN,
-		"voidling radical" to SlayerFamily.VOIDGLOOM,
-		"voidcrazed maniac" to SlayerFamily.VOIDGLOOM,
-		"atoned champion" to SlayerFamily.REVENANT,
-		"primordial jockey" to SlayerFamily.TARANTULA,
-		"primordial viscount" to SlayerFamily.TARANTULA,
-		"follower soul" to SlayerFamily.SVEN,
-		"primal soul" to SlayerFamily.SVEN,
-		"flare demon" to SlayerFamily.INFERNO,
-		"kindleheart demon" to SlayerFamily.INFERNO,
-		"burningsoul demon" to SlayerFamily.INFERNO,
-		"voidling devotee" to SlayerFamily.VOIDGLOOM,
-	).map { (name, family) -> SlayerNameMatch(name, SlayerRole.MINIBOSS, family) }
+	private val bosses = rosters.flatMap { roster ->
+		roster.bosses.map { SlayerNameMatch(it, SlayerRole.BOSS, roster.family) }
+	}
+
+	private val minibosses = rosters.flatMap { roster ->
+		roster.minibosses.map { SlayerNameMatch(it, SlayerRole.MINIBOSS, roster.family) }
+	}
 
 	private val wolfMinions = listOf("warrior wolf", "ranger wolf", "howling wolf", "explosive wolf")
 		.map { SlayerNameMatch(it, SlayerRole.MECHANIC, wolfMinion = true) }

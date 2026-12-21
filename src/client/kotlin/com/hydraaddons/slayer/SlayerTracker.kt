@@ -1,5 +1,16 @@
 package com.hydraaddons.slayer
 
+import com.hydraaddons.slayer.general.SlayerAlertsService
+import com.hydraaddons.slayer.general.SlayerEspPolicy
+import com.hydraaddons.slayer.general.SlayerEspService
+import com.hydraaddons.slayer.general.SlayerFocusService
+import com.hydraaddons.slayer.general.SlayerMechanics
+import com.hydraaddons.slayer.general.SlayerTracersService
+import com.hydraaddons.slayer.general.SlayerVisibilityPolicy
+import com.hydraaddons.slayer.voidgloom.SlayerAutoSwapService
+import com.hydraaddons.slayer.voidgloom.VoidgloomCandidates
+import com.hydraaddons.slayer.voidgloom.VoidgloomNametag
+import com.hydraaddons.slayer.wolf.SlayerWolves
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.player.RemotePlayer

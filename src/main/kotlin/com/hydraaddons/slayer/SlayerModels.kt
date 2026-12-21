@@ -1,5 +1,7 @@
 package com.hydraaddons.slayer
 
+import com.hydraaddons.slayer.voidgloom.VoidgloomPhase
+
 enum class EntityKind {
 	MOB,
 	PLAYER,

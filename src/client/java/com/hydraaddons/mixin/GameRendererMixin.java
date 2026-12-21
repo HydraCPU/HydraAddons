@@ -1,7 +1,7 @@
 package com.hydraaddons.mixin;
 
 import com.hydraaddons.gui.UiErrors;
-import com.hydraaddons.slayer.SlayerTracersService;
+import com.hydraaddons.slayer.general.SlayerTracersService;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
 import org.joml.Matrix4f;

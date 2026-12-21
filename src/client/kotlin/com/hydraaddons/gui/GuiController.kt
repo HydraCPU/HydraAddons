@@ -1,13 +1,10 @@
 package com.hydraaddons.gui
 
-import com.hydraaddons.combat.AutoClickerService
 import com.hydraaddons.config.ConfigManager
 import com.hydraaddons.config.PendingSave
 import com.hydraaddons.module.ModuleHotkeys
 import com.hydraaddons.module.ModuleRegistry
 import com.hydraaddons.nativebridge.NativeUi
-import com.hydraaddons.slayer.SlayerAlertsService
-import com.hydraaddons.slayer.SlayerAutoSwapService
 import com.mojang.blaze3d.platform.Window
 import net.minecraft.client.KeyMapping
 import net.minecraft.client.Minecraft
@@ -23,11 +20,15 @@ object GuiController {
 		pending?.changed()
 	}
 	private val open get() = focus.open
-	private val inactiveCursor = Pair(-Float.MAX_VALUE, -Float.MAX_VALUE)
+	private const val INACTIVE_CURSOR = -Float.MAX_VALUE
+	private var lifecycle: MenuLifecycle? = null
+	private var alerts: HudAlertSource? = null
 	private var lastSchemaVersion = -1L
 	private var pending: PendingSave? = null
 
-	fun configure(file: File) {
+	fun configure(file: File, lifecycle: MenuLifecycle, alerts: HudAlertSource) {
+		this.lifecycle = lifecycle
+		this.alerts = alerts
 		pending = PendingSave { ConfigManager.save(file) }
 	}
 
@@ -69,7 +70,7 @@ object GuiController {
 	fun updateFocus(window: Window) {
 		if (!isFocused(window)) {
 			hotkeys.reset()
-			SlayerAutoSwapService.cancelPending()
+			lifecycle?.onFocusLost()
 		}
 		if (!open || !focus.update(isFocused(window))) return
 		if (!focus.acceptsInput) {
@@ -101,8 +102,7 @@ object GuiController {
 		try {
 			if (value) {
 				hotkeys.reset()
-				AutoClickerService.stop()
-				SlayerAutoSwapService.cancelPending()
+				lifecycle?.onMenuOpened()
 				KeyMapping.releaseAll()
 				mc.mouseHandler.releaseMouse()
 			} else if (isFocused(mc.window) && !isBlocked(mc)) {
@@ -130,10 +130,10 @@ object GuiController {
 		if (width <= 0 || height <= 0) return
 		if (!open) {
 			val now = System.nanoTime() / 1_000_000L
-			val alert = SlayerAlertsService.current(now) ?: return
+			val alert = alerts?.current(now) ?: return
 			val mc = Minecraft.getInstance()
 			if (mc.level != null && mc.player != null && !mc.gui.hud.isHidden()) {
-				draw(inactiveCursor.first, inactiveCursor.second, alert.text, alert.opacity(now))
+				draw(INACTIVE_CURSOR, INACTIVE_CURSOR, alert.text, alert.opacity(now))
 			}
 			return
 		}
@@ -143,8 +143,11 @@ object GuiController {
 		}
 		val mc = Minecraft.getInstance()
 		syncSchema()
-		val mouse = if (focus.acceptsInput) cursorPosition(mc, width, height) else inactiveCursor
-		val events = draw(mouse.first, mouse.second, null, 0f)
+		val events = if (focus.acceptsInput) {
+			withCursor(mc.window, width, height) { x, y -> draw(x, y, null, 0f) }
+		} else {
+			draw(INACTIVE_CURSOR, INACTIVE_CURSOR, null, 0f)
+		}
 		if (events.isNotEmpty()) handleEvents(events)
 		if (!NativeUi.isAvailable()) setOpen(false)
 	}
@@ -155,24 +158,22 @@ object GuiController {
 		if (NativeUi.syncSchema(ModuleRegistry.toSchemaJson())) lastSchemaVersion = version
 	}
 
-	private fun cursorPosition(mc: Minecraft, width: Int = 1, height: Int = 1): Pair<Float, Float> {
-		return try {
-			val window = mc.window
+	private inline fun <T> withCursor(window: Window, width: Int, height: Int, action: (Float, Float) -> T): T {
+		val x: Float
+		val y: Float
+		try {
 			MemoryStack.stackPush().use { stack ->
-				val x = stack.mallocDouble(1)
-				val y = stack.mallocDouble(1)
-				GLFW.glfwGetCursorPos(window.handle(), x, y)
-				val windowWidth = window.screenWidth.coerceAtLeast(1)
-				val windowHeight = window.screenHeight.coerceAtLeast(1)
-				Pair(
-					(x.get(0) * width / windowWidth).toFloat(),
-					(y.get(0) * height / windowHeight).toFloat(),
-				)
+				val rawX = stack.mallocDouble(1)
+				val rawY = stack.mallocDouble(1)
+				GLFW.glfwGetCursorPos(window.handle(), rawX, rawY)
+				x = cursorCoordinate(rawX.get(0), window.screenWidth, width)
+				y = cursorCoordinate(rawY.get(0), window.screenHeight, height)
 			}
 		} catch (error: RuntimeException) {
 			UiErrors.report("cursor position", error)
-			Pair(0f, 0f)
+			return action(0f, 0f)
 		}
+		return action(x, y)
 	}
 
 	private fun handleEvents(events: String) {
@@ -184,8 +185,9 @@ object GuiController {
 
 	fun onMouseButton(button: Int, pressed: Boolean) {
 		if (!acceptsInput()) return
-		val (x, y) = cursorPosition(Minecraft.getInstance())
-		NativeUi.onMouseButton(button, pressed, x, y)
+		withCursor(Minecraft.getInstance().window, 1, 1) { x, y ->
+			NativeUi.onMouseButton(button, pressed, x, y)
+		}
 	}
 
 	fun onScroll(delta: Double) {

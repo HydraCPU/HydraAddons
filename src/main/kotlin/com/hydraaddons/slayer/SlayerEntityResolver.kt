@@ -1,5 +1,8 @@
 package com.hydraaddons.slayer
 
+import com.hydraaddons.slayer.voidgloom.VoidgloomNametag
+import com.hydraaddons.slayer.voidgloom.VoidgloomPhase
+
 object SlayerEntityResolver {
 	private val ownerLabel = Regex("""^.*?Spawned by:\s*(?:\[[^]]+]\s*)*([A-Za-z0-9_]{1,16})\b""", RegexOption.IGNORE_CASE)
 	private val bossOwner = Regex("""([A-Za-z0-9_]{1,16})['’]s?\s+SLAYER BOSS""", RegexOption.IGNORE_CASE)

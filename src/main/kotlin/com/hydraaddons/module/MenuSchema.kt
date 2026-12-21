@@ -2,7 +2,7 @@ package com.hydraaddons.module
 
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
-import com.hydraaddons.slayer.SlayerVisibility
+import com.hydraaddons.slayer.general.SlayerVisibility
 
 internal object MenuSchema {
 	fun encode(states: Map<String, ModuleState>): String {

@@ -1,0 +1,107 @@
+package com.hydraaddons.slayer.voidgloom
+
+import java.util.concurrent.ThreadLocalRandom
+import kotlin.math.roundToInt
+
+data class SoulcryTiming(val toKatana: IntRange, val useTicks: IntRange, val back: IntRange)
+
+class SoulcryPlan(
+	private val tickSample: (IntRange) -> Int = { it.random() },
+	private val sample: (IntRange) -> Int = ::gaussian,
+) {
+	private enum class Stage { READY, SELECT, USE, RETURN }
+
+	private var stage = Stage.READY
+	private var bow = -1
+	private var katana = -1
+	private var deadline = 0L
+	private var ticks = 0
+	val timer = SoulcryTimer()
+
+	val borrowedKatana: Boolean get() = bow >= 0 && (stage == Stage.USE || stage == Stage.RETURN)
+
+	fun clear() {
+		cancel()
+		timer.clear()
+	}
+
+	fun cancel() {
+		stage = Stage.READY
+		bow = -1
+		katana = -1
+	}
+
+	fun step(
+		now: Long,
+		slot: Int,
+		timing: SoulcryTiming,
+		attacking: Boolean,
+		weaponAt: (Int) -> SlayerSwapWeapon?,
+		select: (SlayerSwapRequest) -> Boolean,
+		use: () -> Unit,
+	): Boolean {
+		if (!attacking && (stage == Stage.READY || stage == Stage.SELECT)) return abort()
+		if (stage == Stage.READY && !begin(slot, now, timing, weaponAt)) return false
+		if (stage == Stage.SELECT) {
+			if (slot != bow || weaponAt(bow) != SlayerSwapWeapon.TERMINATOR) return abort()
+			if (now < deadline) return false
+			katana = SlayerSwapPlan.HOTBAR.firstOrNull { weaponAt(it) == SlayerSwapWeapon.ATOMSPLIT } ?: return false
+			if (!select(SlayerSwapRequest(bow, katana, SlayerSwapWeapon.ATOMSPLIT))) return abort()
+			ticks = tickSample(timing.useTicks)
+			stage = Stage.USE
+		} else if (slot != katana || weaponAt(slot) != SlayerSwapWeapon.ATOMSPLIT) return abort()
+
+		if (stage == Stage.RETURN) {
+			if (now >= deadline) {
+				if (weaponAt(bow) == SlayerSwapWeapon.TERMINATOR) select(SlayerSwapRequest(katana, bow, SlayerSwapWeapon.TERMINATOR))
+				cancel()
+			}
+			return false
+		}
+		val cast = attacking && timer.ready(now)
+		if (cast) {
+			if (ticks-- > 0) return false
+			use()
+			timer.used(now)
+		}
+		if (bow >= 0) {
+			deadline = now + sample(timing.back)
+			stage = Stage.RETURN
+		} else cancel()
+		return cast
+	}
+
+	private fun begin(slot: Int, now: Long, timing: SoulcryTiming, weaponAt: (Int) -> SlayerSwapWeapon?): Boolean {
+		if (!timer.ready(now)) return false
+		when (weaponAt(slot)) {
+			SlayerSwapWeapon.ATOMSPLIT -> {
+				katana = slot
+				ticks = 0
+				stage = Stage.USE
+			}
+			SlayerSwapWeapon.TERMINATOR -> {
+				bow = slot
+				deadline = now + sample(timing.toKatana)
+				stage = Stage.SELECT
+			}
+			null -> return false
+		}
+		return true
+	}
+
+	private fun abort(): Boolean {
+		cancel()
+		return false
+	}
+
+	companion object {
+		fun gaussian(range: IntRange): Int {
+			if (range.first == range.last) return range.first
+			var x: Double
+			do {
+				x = 0.5 + ThreadLocalRandom.current().nextGaussian() / 6.0
+			} while (x !in 0.0..1.0)
+			return range.first + (x * (range.last - range.first)).roundToInt()
+		}
+	}
+}

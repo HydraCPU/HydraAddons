@@ -101,7 +101,7 @@ Keep Party Visible узнаёт состав пати из системных с
 
 ## Установка
 
-Поместите в папку `mods` файл `hydraaddons-1.0.11-beta.jar`, Fabric API и Fabric Language Kotlin.
+Поместите в папку `mods` файл `hydraaddons-1.0.12-beta.jar`, Fabric API и Fabric Language Kotlin.
 
 ## Сборка из исходников
 
@@ -115,7 +115,7 @@ Keep Party Visible узнаёт состав пати из системных с
 gradlew.bat build
 ```
 
-Gradle собирает нативную библиотеку текущей платформы через CMake и упаковывает её в `build/libs/hydraaddons-1.0.11-beta.jar`. На Linux это `libhydraaddons_native.so`, на Windows — `hydraaddons_native.dll`.
+Gradle собирает нативную библиотеку текущей платформы через CMake и упаковывает её в `build/libs/hydraaddons-1.0.12-beta.jar`. На Linux это `libhydraaddons_native.so`, на Windows — `hydraaddons_native.dll`.
 
 Чтобы собрать JAR для обеих систем, передайте путь к библиотеке второй платформы из той же версии исходников. Например, на Linux используйте `./gradlew build -PextraNative=/path/to/hydraaddons_native.dll`.
 
