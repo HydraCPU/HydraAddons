@@ -3,6 +3,7 @@ package com.hydraaddons.slayer.voidgloom
 import com.hydraaddons.module.ModuleRegistry
 import com.hydraaddons.slayer.SlayerTracker
 import com.hydraaddons.slayer.general.SlayerFocusService
+import com.hydraaddons.slayer.general.toGizmoStyle
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.player.LocalPlayer
 import net.minecraft.core.BlockPos
@@ -100,11 +101,5 @@ object BeaconEspService {
 			styleVersion = version
 		}
 		Gizmos.cuboid(pos, style ?: return).setAlwaysOnTop()
-	}
-
-	private fun BeaconEspAppearance.toGizmoStyle(): GizmoStyle = when {
-		hasStroke && hasFill -> GizmoStyle.strokeAndFill(strokeColor, strokeWidth, fillColor)
-		hasStroke -> GizmoStyle.stroke(strokeColor, strokeWidth)
-		else -> GizmoStyle.fill(fillColor)
 	}
 }

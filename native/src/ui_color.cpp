@@ -44,12 +44,11 @@ static void drawHeader(MenuFrame& frame, const PanelLayout& panel, const Setting
 	frame.drawList->AddRect(min, max, frame.borderStrong, 4 * s);
 }
 
-static void drawPresets(MenuFrame& frame, const PanelLayout& panel, float y) {
+static void drawPresets(MenuFrame& frame, const PanelLayout& panel, ColorPicker& picker, float y) {
 	constexpr std::array colors{0xFFFFFF, 0xFF5252, 0xFF983E, 0xFFDB49, 0x50E390, 0x40DCFF, 0x548AFF, 0xAE78FF, 0xFF74BB};
 	const float s = frame.scale;
 	const float radius = 9 * s;
 	const float spacing = (panel.contentWidth - 2 * radius) / (colors.size() - 1);
-	auto& picker = frame.state.picker;
 	const bool inList = frame.mouse.y >= panel.listTop && frame.mouse.y < panel.listBottom;
 	for (size_t i = 0; i < colors.size(); ++i) {
 		const ImVec2 center(panel.contentX + radius + i * spacing, y);
@@ -64,8 +63,7 @@ static void drawPresets(MenuFrame& frame, const PanelLayout& panel, float y) {
 	}
 }
 
-static void drawSpectrum(MenuFrame& frame, ImVec2 min, ImVec2 max, float hueY) {
-	const auto& picker = frame.state.picker;
+static void drawSpectrum(MenuFrame& frame, const ColorPicker& picker, ImVec2 min, ImVec2 max, float hueY) {
 	const float s = frame.scale;
 	const float width = max.x - min.x;
 	auto* draw = frame.drawList;
@@ -95,7 +93,7 @@ void drawColorPicker(MenuFrame& frame, const PanelLayout& panel, ModuleUi& modul
 	const ImVec2 max(min.x + panel.contentWidth, rowY + 169 * s);
 	const float hueY = rowY + 189 * s;
 	auto& state = frame.state;
-	auto& picker = state.picker;
+	auto& picker = state.pickers[module.id + "|" + setting.id];
 	picker.select(static_cast<int>(setting.value));
 	if (frame.clickedLeft && !frame.clickConsumed && frame.mouse.y >= panel.listTop && frame.mouse.y < panel.listBottom) {
 		const bool hue = inRect(frame.mouse, {min.x - 6 * s, hueY - 10 * s}, {max.x + 6 * s, hueY + 10 * s});
@@ -117,9 +115,9 @@ void drawColorPicker(MenuFrame& frame, const PanelLayout& panel, ModuleUi& modul
 		}
 		picker.updateRgb();
 	}
-	drawPresets(frame, panel, rowY + 221 * s);
+	drawPresets(frame, panel, picker, rowY + 221 * s);
 	drawHeader(frame, panel, setting, rowY + 12 * s, picker.rgb);
-	drawSpectrum(frame, min, max, hueY);
+	drawSpectrum(frame, picker, min, max, hueY);
 	if (picker.rgb != setting.value) {
 		setting.value = picker.rgb;
 		state.events.push_back({"value", module.id, setting.id, std::to_string(picker.rgb)});

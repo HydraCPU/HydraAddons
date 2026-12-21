@@ -58,6 +58,7 @@ object SlayerTracker {
 		val wolves = focus?.wolves
 		wolves?.retain { level.getEntity(it)?.isAlive == true }
 		val targets = mutableMapOf<Int, UUID>()
+		val targetRoles = mutableMapOf<Int, SlayerRole>()
 		val tracerTargets = mutableMapOf<Int, UUID>()
 		val roles = mutableMapOf<Int, SlayerRole>()
 		val nearby = mutableListOf<SlayerTarget>()
@@ -76,7 +77,10 @@ object SlayerTracker {
 				else -> mob.customName?.string
 			}
 			val target = resolveTarget(level, mob, name)
-			if (esp != null && SlayerEspPolicy.shouldHighlight(target.role, esp)) targets[mob.id] = mob.uuid
+			if (esp != null && SlayerEspPolicy.shouldHighlight(target.role, esp)) {
+				targets[mob.id] = mob.uuid
+				targetRoles[mob.id] = target.role
+			}
 			if (tracers?.includes(target) == true) tracerTargets[mob.id] = mob.uuid
 			val wolfMemory = wolves?.takeIf { mob is Wolf }
 			val needsOwner = inFocusRange || (inSwapRange && target.bossName == VoidgloomNametag.BOSS_NAME)
@@ -92,7 +96,7 @@ object SlayerTracker {
 		val hidden = if (focus != null) {
 			SlayerFocusService.hidden(level, player, roles, nearby, focus)
 		} else emptySet()
-		snapshot = SlayerSnapshot(targets = targets, hidden = hidden, tracerTargets = tracerTargets)
+		snapshot = SlayerSnapshot(targets = targets, hidden = hidden, tracerTargets = tracerTargets, targetRoles = targetRoles)
 		SlayerAutoSwapService.tick(mc, swapEncounter, candidates?.selected, candidates?.missingOwner)
 	}
 

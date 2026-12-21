@@ -117,7 +117,7 @@ struct MenuState {
 
 	float panelScroll = 0.0f;
 	float panelScrollTarget = 0.0f;
-	ColorPicker picker;
+	std::unordered_map<std::string, ColorPicker> pickers;
 	bool draggingSlider = false;
 	bool dragUpper = false;
 	bool chooseThumb = false;
