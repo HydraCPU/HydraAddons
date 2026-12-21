@@ -15,6 +15,7 @@ static float optionListHeight(const SettingUi& setting) {
 }
 
 float rowHeight(const MenuFrame& frame, const SettingUi& setting) {
+	if (setting.type == "COLOR") return 242.f * frame.scale;
 	if (setting.type == "TOGGLE" || setting.type == "POSITION") return 46.f * frame.scale;
 	if (setting.type == "RANGE" || setting.type == "SLIDER") return 54.f * frame.scale;
 	if (setting.type != "DROPDOWN" || setting.options.empty()) return fieldStride * frame.scale;
@@ -179,7 +180,7 @@ static void dragSlider(MenuFrame& frame, const PanelLayout& panel, ModuleUi& mod
 
 static void sliderLabel(MenuFrame& frame, const PanelLayout& panel, SettingUi& setting, float labelCenter, bool range) {
 	char valueText[64];
-	const char* space = setting.unit.empty() ? "" : " ";
+	const char* space = setting.unit.empty() || setting.unit == "%" ? "" : " ";
 	if (range) {
 		std::snprintf(valueText, sizeof(valueText), "%.0f – %.0f%s%s", setting.value, setting.upper, space,
 					  setting.unit.c_str());
@@ -264,7 +265,9 @@ static void positionButton(MenuFrame& frame, const PanelLayout& panel, ModuleUi&
 void drawSetting(MenuFrame& frame, const PanelLayout& panel, ModuleUi& module, SettingUi& setting, float rowY) {
 	const std::string animationKey = module.id + "|" + setting.id;
 
-	if (setting.type == "POSITION")
+	if (setting.type == "COLOR")
+		drawColorPicker(frame, panel, module, setting, rowY);
+	else if (setting.type == "POSITION")
 		positionButton(frame, panel, module, setting, rowY);
 	else if (setting.type == "TOGGLE")
 		toggle(frame, panel, module, setting, rowY, animationKey);

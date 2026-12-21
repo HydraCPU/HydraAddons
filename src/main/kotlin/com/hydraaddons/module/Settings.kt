@@ -9,6 +9,7 @@ enum class SettingType {
 	DROPDOWN,
 	KEYBIND,
 	POSITION,
+	COLOR,
 }
 
 sealed class SettingSpec(
@@ -17,6 +18,8 @@ sealed class SettingSpec(
 	val type: SettingType,
 ) {
 	class Position(id: String, label: String, val default: HudPosition) : SettingSpec(id, label, SettingType.POSITION)
+
+	class Color(id: String, label: String, val default: Int) : SettingSpec(id, label, SettingType.COLOR)
 
 	class Toggle(id: String, label: String, val default: Boolean) : SettingSpec(id, label, SettingType.TOGGLE)
 
@@ -66,6 +69,7 @@ sealed class SettingSpec(
 object SpecDefaults {
 	fun value(spec: SettingSpec): Any = when (spec) {
 		is SettingSpec.Position -> spec.default
+		is SettingSpec.Color -> spec.default
 		is SettingSpec.Toggle -> spec.default
 		is SettingSpec.Slider -> spec.default
 		is SettingSpec.Range -> spec.default
@@ -75,6 +79,7 @@ object SpecDefaults {
 
 	fun clamp(spec: SettingSpec, raw: Any): Any = when (spec) {
 		is SettingSpec.Position -> (raw as? HudPosition)?.bounded() ?: spec.default
+		is SettingSpec.Color -> (raw as? Number)?.toLong()?.coerceIn(0L, 0xFFFFFFL)?.toInt() ?: spec.default
 		is SettingSpec.Toggle -> raw as? Boolean ?: spec.default
 		is SettingSpec.Range -> spec.normalize(raw as? IntRange ?: spec.default)
 		is SettingSpec.Slider -> {

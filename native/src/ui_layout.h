@@ -8,7 +8,7 @@ constexpr float kAnimFast = 18.0f;
 constexpr float kAnimMedium = 12.0f;
 ImU32 rgba(int r, int g, int b, float a);
 ImU32 mixColor(ImU32 from, ImU32 to, float t);
-void roundedGradient(ImDrawList* drawList, ImVec2 min, ImVec2 max, ImU32 top, ImU32 bottom, float radius);
+void roundedGradient(ImDrawList* drawList, ImVec2 min, ImVec2 max, ImU32 top, ImU32 bottom, float radius, bool horizontal = false);
 void centerTextBlock(ImDrawList* drawList, int first, float centerY);
 void drawCenteredText(ImDrawList* drawList, ImFont* font, float size, ImVec2 leftCenter, ImU32 color, const char* text);
 float easeOutCubic(float t);
@@ -74,6 +74,7 @@ void drawSidebar(MenuFrame& frame);
 float drawSearch(MenuFrame& frame, float right, float width);
 void drawModules(MenuFrame& frame, const PanelLayout& panel);
 void drawPanel(MenuFrame& frame, const PanelLayout& panel);
+void drawColorPicker(MenuFrame& frame, const PanelLayout& panel, ModuleUi& module, SettingUi& setting, float rowY);
 void drawSetting(MenuFrame& frame, const PanelLayout& panel, ModuleUi& module, SettingUi& setting, float rowY);
 float rowHeight(const MenuFrame& frame, const SettingUi& setting);
 

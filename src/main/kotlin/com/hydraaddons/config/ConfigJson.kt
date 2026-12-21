@@ -38,6 +38,10 @@ internal object ConfigJson {
 
 	private fun decodeValue(spec: SettingSpec, raw: JsonElement): Any = when (spec) {
 		is SettingSpec.Position -> HudPosition(raw.asJsonObject["x"].asInt, raw.asJsonObject["y"].asInt)
+		is SettingSpec.Color -> {
+			require(raw.asJsonPrimitive.isNumber && raw.asString.toLongOrNull() != null)
+			raw.asNumber
+		}
 		is SettingSpec.Toggle -> boolean(raw)
 		is SettingSpec.Range -> {
 			val pair = raw.asJsonArray

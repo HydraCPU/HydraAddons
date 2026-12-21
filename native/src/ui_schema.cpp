@@ -33,6 +33,8 @@ static SettingUi readSetting(const json& s) {
 		setting.min = s.value("min", 0.0);
 		setting.max = s.value("max", 1.0);
 		setting.step = s.value("step", 0.0);
+	} else if (setting.type == "COLOR") {
+		setting.value = s.value("value", 0xFFFFFF);
 	} else if (setting.type == "DROPDOWN") {
 		setting.value = s.value("value", 0);
 		for (const auto& option : s.value("options", json::array())) {

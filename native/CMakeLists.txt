@@ -27,6 +27,7 @@ add_library(hydraaddons_native SHARED
 	src/ui_modules.cpp
 	src/ui_panel.cpp
 	src/ui_widgets.cpp
+	src/ui_color.cpp
 	"${IMGUI_DIR}/imgui.cpp"
 	"${IMGUI_DIR}/imgui_draw.cpp"
 	"${IMGUI_DIR}/imgui_tables.cpp"

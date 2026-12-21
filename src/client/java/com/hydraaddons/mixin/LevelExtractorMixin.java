@@ -6,6 +6,7 @@ import com.llamalad7.mixinextras.sugar.Local;
 import com.hydraaddons.slayer.general.SlayerEspService;
 import com.hydraaddons.slayer.general.SlayerFocusService;
 import com.hydraaddons.slayer.general.SlayerTracersService;
+import com.hydraaddons.slayer.voidgloom.BeaconEspService;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.culling.Frustum;
@@ -27,6 +28,11 @@ public class LevelExtractorMixin {
 			SlayerEspService.INSTANCE.emit(Minecraft.getInstance());
 		} catch (RuntimeException | LinkageError error) {
 			UiErrors.report("slayer esp", error);
+		}
+		try {
+			BeaconEspService.INSTANCE.emit();
+		} catch (RuntimeException | LinkageError error) {
+			UiErrors.report("beacon esp", error);
 		}
 	}
 

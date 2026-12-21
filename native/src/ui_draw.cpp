@@ -25,12 +25,14 @@ ImU32 mixColor(ImU32 from, ImU32 to, float t) {
 					static_cast<int>(fb + (tb - fb) * scale), static_cast<int>(fa + (ta - fa) * scale));
 }
 
-void roundedGradient(ImDrawList* drawList, ImVec2 min, ImVec2 max, ImU32 top, ImU32 bottom, float radius) {
+void roundedGradient(ImDrawList* drawList, ImVec2 min, ImVec2 max, ImU32 top, ImU32 bottom, float radius, bool horizontal) {
 	const int first = drawList->VtxBuffer.Size;
 	drawList->AddRectFilled(min, max, IM_COL32_WHITE, radius);
 	for (int i = first; i < drawList->VtxBuffer.Size; ++i) {
 		auto& vertex = drawList->VtxBuffer[i];
-		const ImU32 color = mixColor(top, bottom, (vertex.pos.y - min.y) / (max.y - min.y));
+		const float span = horizontal ? (max.x - min.x) : (max.y - min.y);
+		const float t = span > 0.0f ? ((horizontal ? (vertex.pos.x - min.x) : (vertex.pos.y - min.y)) / span) : 0.0f;
+		const ImU32 color = mixColor(top, bottom, t);
 		const ImU32 coverage = (vertex.col & IM_COL32_A_MASK) >> IM_COL32_A_SHIFT;
 		const ImU32 opacity = (color & IM_COL32_A_MASK) >> IM_COL32_A_SHIFT;
 		vertex.col = (color & ~IM_COL32_A_MASK) | ((opacity * coverage / 255) << IM_COL32_A_SHIFT);

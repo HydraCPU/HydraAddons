@@ -87,7 +87,7 @@ internal object MenuSchema {
 				s.add("options", options)
 			}
 			is SettingSpec.Position -> Unit
-			is SettingSpec.Keybind -> s.addProperty("value", state.int(spec.id))
+			is SettingSpec.Color, is SettingSpec.Keybind -> s.addProperty("value", state.int(spec.id))
 		}
 		return s
 	}

@@ -8,6 +8,17 @@
 
 namespace hydra {
 
+struct ColorPicker {
+	int rgb = -1;
+	float hue = 0;
+	float saturation = 0;
+	float brightness = 0;
+	bool dragHue = false;
+
+	void select(int color);
+	void updateRgb();
+};
+
 struct SettingUi {
 	std::string id;
 	std::string label;
@@ -106,6 +117,7 @@ struct MenuState {
 
 	float panelScroll = 0.0f;
 	float panelScrollTarget = 0.0f;
+	ColorPicker picker;
 	bool draggingSlider = false;
 	bool dragUpper = false;
 	bool chooseThumb = false;
