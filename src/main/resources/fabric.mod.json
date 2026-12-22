@@ -6,7 +6,7 @@
 	"description": "HydraAddons mod for Minecraft 26.2.",
 	"license": "MIT",
 	"icon": "assets/hydraaddons/icon.png",
-	"environment": "*",
+	"environment": "client",
 	"entrypoints": {
 		"main": [
 			{

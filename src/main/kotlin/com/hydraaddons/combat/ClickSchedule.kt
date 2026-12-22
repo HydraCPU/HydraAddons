@@ -34,16 +34,18 @@ class ClickSchedule(private val random: Random = Random()) {
 	}
 
 	internal fun interval(cps: IntRange, gaussian: Boolean): Long {
+		val low = cps.first.coerceAtLeast(1)
+		val high = cps.last.coerceAtLeast(low)
 		val rate = when {
-			cps.first == cps.last -> cps.first.toDouble()
+			low == high -> low.toDouble()
 			gaussian -> {
 				var sample: Double
 				do {
 					sample = 0.5 + random.nextGaussian() / 6.0
 				} while (sample !in 0.0..1.0)
-				cps.first + sample * (cps.last - cps.first)
+				low + sample * (high - low)
 			}
-			else -> random.nextDouble(cps.first.toDouble(), cps.last.toDouble())
+			else -> random.nextDouble(low.toDouble(), high.toDouble())
 		}
 		return (1_000_000_000.0 / rate).roundToLong()
 	}

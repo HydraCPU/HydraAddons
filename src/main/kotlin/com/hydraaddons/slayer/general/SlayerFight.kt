@@ -29,7 +29,7 @@ class SlayerFight {
 				encounter++
 				wolves = if (boss == "packmaster soul") SlayerWolves() else null
 				deadline = now + 240_000L
-			} else if (end.matches(line) || line.startsWith("Your Slayer Kill gave you ")) {
+			} else if (end.matches(line) || line == "NICE! SLAYER BOSS SLAIN!" || line.startsWith("Your Slayer Kill gave you ")) {
 				clear()
 			}
 		}

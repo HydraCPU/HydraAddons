@@ -1,9 +1,10 @@
 package com.hydraaddons.gui
 
+import com.hydraaddons.util.monotonicMillis
 import com.hydraaddons.config.ConfigManager
 import com.hydraaddons.config.PendingSave
 import com.hydraaddons.module.ModuleHotkeys
-import com.hydraaddons.module.ModuleRegistry
+import com.hydraaddons.ModuleRegistry
 import com.hydraaddons.nativebridge.NativeUi
 import com.mojang.blaze3d.platform.Window
 import net.minecraft.client.KeyMapping
@@ -27,6 +28,8 @@ object GuiController {
 	private var alerts: HudAlertSource? = null
 	private var panels: HudPanelSource? = null
 	private var lastSchemaVersion = -1L
+	@Volatile private var bindLabels: Map<Int, String> = emptyMap()
+	private var lastSchemaBindLabels: Map<Int, String> = emptyMap()
 	private var pending: PendingSave? = null
 
 	fun configure(file: File, lifecycle: MenuLifecycle, alerts: HudAlertSource, panels: HudPanelSource) {
@@ -44,7 +47,11 @@ object GuiController {
 			if (!isBlocked(mc)) setOpen(true)
 		}
 		if (open && (!NativeUi.isAvailable() || isBlocked(mc))) setOpen(false)
+		if (open) refreshBindLabels(mc)
 		if (!canUseHotkeys(mc)) hotkeys.reset()
+		else hotkeys.cancelReservedHolds {
+			VanillaBindPriority.isReserved(it, mc.options.keyMappings, mc.options.debugKeys)
+		}
 	}
 
 	fun shutdown() {
@@ -52,6 +59,8 @@ object GuiController {
 		pending?.flush()
 		focus.setOpen(false)
 		lastSchemaVersion = -1L
+		bindLabels = emptyMap()
+		lastSchemaBindLabels = emptyMap()
 		NativeUi.shutdown()
 	}
 
@@ -59,8 +68,7 @@ object GuiController {
 
 	fun requestOpen() = focus.requestOpen()
 
-	private fun canOpen(): Boolean {
-		val mc = Minecraft.getInstance()
+	private fun canOpen(mc: Minecraft): Boolean {
 		if (!NativeUi.isAvailable()) return false
 		return !isBlocked(mc) && isFocused(mc.window)
 	}
@@ -98,7 +106,11 @@ object GuiController {
 		return true
 	}
 
-	fun setOpen(value: Boolean) {
+	fun setOpen(value: Boolean) = setOpen(value, restoreMouse = true)
+
+	fun closeForScreen() = setOpen(false, restoreMouse = false)
+
+	private fun setOpen(value: Boolean, restoreMouse: Boolean) {
 		if (open == value) return
 		focus.setOpen(value)
 		if (!value) pending?.flush()
@@ -106,11 +118,12 @@ object GuiController {
 		val mc = Minecraft.getInstance()
 		try {
 			if (value) {
+				refreshBindLabels(mc)
 				hotkeys.reset()
 				lifecycle?.onMenuOpened()
 				KeyMapping.releaseAll()
 				mc.mouseHandler.releaseMouse()
-			} else if (isFocused(mc.window) && !isBlocked(mc)) {
+			} else if (restoreMouse && isFocused(mc.window) && !isBlocked(mc)) {
 				mc.mouseHandler.grabMouse()
 			}
 		} catch (error: RuntimeException) {
@@ -136,7 +149,7 @@ object GuiController {
 		val panel = panels?.panel
 		if (panel != null) NativeUi.syncPanel(panel.json)
 		if (!open) {
-			val now = System.nanoTime() / 1_000_000L
+			val now = monotonicMillis()
 			val alert = alerts?.current(now)
 			if (alert == null && panel?.visible != true) return
 			val mc = Minecraft.getInstance()
@@ -160,10 +173,22 @@ object GuiController {
 		if (!NativeUi.isAvailable()) setOpen(false)
 	}
 
+	private fun refreshBindLabels(mc: Minecraft) {
+		val keys = buildSet {
+			gui.int(GuiModule.OPEN).takeIf { it > 0 }?.let(::add)
+			for (state in ModuleRegistry.allStates()) if (state.bindKey > 0) add(state.bindKey)
+		}
+		bindLabels = VanillaBindPriority.labels(keys, mc.options.keyMappings, mc.options.debugKeys)
+	}
+
 	private fun syncSchema() {
 		val version = ModuleRegistry.version
-		if (version == lastSchemaVersion) return
-		if (NativeUi.syncSchema(ModuleRegistry.toSchemaJson())) lastSchemaVersion = version
+		val labels = bindLabels
+		if (version == lastSchemaVersion && labels == lastSchemaBindLabels) return
+		if (NativeUi.syncSchema(ModuleRegistry.toSchemaJson(labels)) || NativeUi.isAvailable()) {
+			lastSchemaVersion = version
+			lastSchemaBindLabels = labels
+		}
 	}
 
 	private inline fun <T> withCursor(window: Window, width: Int, height: Int, action: (Float, Float) -> T): T {
@@ -179,7 +204,7 @@ object GuiController {
 			}
 		} catch (error: RuntimeException) {
 			UiErrors.report("cursor position", error)
-			return action(0f, 0f)
+			return action(INACTIVE_CURSOR, INACTIVE_CURSOR)
 		}
 		return action(x, y)
 	}
@@ -187,7 +212,7 @@ object GuiController {
 	private fun handleEvents(events: String) {
 		if (MenuEvents.apply(events) { setOpen(false) }) {
 			pending?.changed()
-			if (!open) pending?.flush()
+			if (open) refreshBindLabels(Minecraft.getInstance()) else pending?.flush()
 		}
 	}
 
@@ -212,14 +237,21 @@ object GuiController {
 	fun onKey(key: Int, action: Int): Boolean {
 		if (open && !focus.acceptsInput) return true
 		if (!open) {
-			if (action == GLFW.GLFW_PRESS && GuiModule.matches(gui, key)) {
-				if (!canOpen()) return false
+			if (action == GLFW.GLFW_RELEASE) return hotkeys.release(key)
+			if (key <= 0) return false
+			val mc = Minecraft.getInstance()
+			val options = mc.options
+			if (hotkeys.isPressed(key)) {
+				return hotkeys.repeat(key, VanillaBindPriority.isReserved(key, options.keyMappings, options.debugKeys))
+			}
+			if (action != GLFW.GLFW_PRESS) return false
+			val vanillaReserved = VanillaBindPriority.isReserved(key, options.keyMappings, options.debugKeys, options.keyDebugModifier.isDown)
+			if (GuiModule.matches(gui, key)) {
+				if (vanillaReserved || !canOpen(mc)) return false
 				setOpen(true)
 				return true
 			}
-			if (action == GLFW.GLFW_RELEASE) return hotkeys.release(key)
-			if (action == GLFW.GLFW_REPEAT) return hotkeys.isPressed(key)
-			return action == GLFW.GLFW_PRESS && canUseHotkeys(Minecraft.getInstance()) && hotkeys.press(key)
+			return canUseHotkeys(mc) && hotkeys.press(key, vanillaReserved)
 		}
 		if (guardBlocked()) return false
 		NativeUi.onKey(key, action)

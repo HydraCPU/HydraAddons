@@ -1,15 +1,17 @@
 #include "ui_layout.h"
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdio>
 
 namespace hydra {
 
 void ColorPicker::select(int color) {
-	if (rgb == color) return;
-	rgb = color;
+	const int masked = color & 0xFFFFFF;
+	if (rgb == masked) return;
+	rgb = masked;
 	float h, s, v;
-	ImGui::ColorConvertRGBtoHSV((rgb >> 16) / 255.f, ((rgb >> 8) & 255) / 255.f, (rgb & 255) / 255.f, h, s, v);
+	ImGui::ColorConvertRGBtoHSV(((rgb >> 16) & 255) / 255.f, ((rgb >> 8) & 255) / 255.f, (rgb & 255) / 255.f, h, s, v);
 	if (s > 0) hue = h;
 	if (v > 0) saturation = s;
 	brightness = v;
@@ -18,11 +20,13 @@ void ColorPicker::select(int color) {
 void ColorPicker::updateRgb() {
 	float r, g, b;
 	ImGui::ColorConvertHSVtoRGB(hue, saturation, brightness, r, g, b);
-	rgb = (int(std::round(r * 255)) << 16) | (int(std::round(g * 255)) << 8) | int(std::round(b * 255));
+	rgb = (std::clamp(int(std::round(r * 255)), 0, 255) << 16) |
+		  (std::clamp(int(std::round(g * 255)), 0, 255) << 8) |
+		  std::clamp(int(std::round(b * 255)), 0, 255);
 }
 
 static ImU32 tint(int rgb, float alpha) {
-	return rgba(rgb >> 16, (rgb >> 8) & 255, rgb & 255, 255 * alpha);
+	return rgba((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255, 255 * alpha);
 }
 
 static ImU32 hueColor(float hue, float alpha) {
@@ -36,7 +40,7 @@ static void drawHeader(MenuFrame& frame, const PanelLayout& panel, const Setting
 	const float right = panel.contentX + panel.contentWidth;
 	drawCenteredText(frame.drawList, frame.regular, frame.labelSize, {panel.contentX, y}, frame.textWhite, setting.label.c_str());
 	char text[8];
-	std::snprintf(text, sizeof(text), "#%06X", static_cast<unsigned>(rgb));
+	std::snprintf(text, sizeof(text), "#%06X", static_cast<unsigned>(rgb & 0xFFFFFF));
 	const float width = frame.regular->CalcTextSizeA(frame.labelSize, FLT_MAX, 0, text).x;
 	drawCenteredText(frame.drawList, frame.regular, frame.labelSize, {right - width - 34 * s, y}, frame.textMuted, text);
 	const ImVec2 min(right - 25 * s, y - 8 * s), max(right, y + 8 * s);
@@ -94,7 +98,8 @@ void drawColorPicker(MenuFrame& frame, const PanelLayout& panel, ModuleUi& modul
 	const float hueY = rowY + 189 * s;
 	auto& state = frame.state;
 	auto& picker = state.pickers[module.id + "|" + setting.id];
-	picker.select(static_cast<int>(setting.value));
+	const int safeValue = std::isfinite(setting.value) ? (static_cast<int>(std::llround(setting.value)) & 0xFFFFFF) : 0xFFFFFF;
+	picker.select(safeValue);
 	if (frame.clickedLeft && !frame.clickConsumed && frame.mouse.y >= panel.listTop && frame.mouse.y < panel.listBottom) {
 		const bool hue = inRect(frame.mouse, {min.x - 6 * s, hueY - 10 * s}, {max.x + 6 * s, hueY + 10 * s});
 		if (hue || inRect(frame.mouse, min, max)) {
@@ -106,12 +111,14 @@ void drawColorPicker(MenuFrame& frame, const PanelLayout& panel, ModuleUi& modul
 		}
 	}
 	if (state.draggingSlider && state.dragModule == module.id && state.dragSetting == setting.id &&
-		(frame.mouseDown || frame.mouseReleased)) {
-		const float fraction = std::clamp((frame.mouse.x - min.x) / panel.contentWidth, 0.f, 1.f);
+		(frame.mouseDown || frame.mouseReleased) && ImGui::IsMousePosValid(&frame.mouse)) {
+		const float width = std::max(1.0f, panel.contentWidth);
+		const float height = std::max(1.0f, max.y - min.y);
+		const float fraction = std::clamp((frame.mouse.x - min.x) / width, 0.f, 1.f);
 		if (picker.dragHue) picker.hue = fraction;
 		else {
 			picker.saturation = fraction;
-			picker.brightness = std::clamp((max.y - frame.mouse.y) / (max.y - min.y), 0.f, 1.f);
+			picker.brightness = std::clamp((max.y - frame.mouse.y) / height, 0.f, 1.f);
 		}
 		picker.updateRgb();
 	}

@@ -5,10 +5,12 @@ import com.hydraaddons.slayer.SlayerFamily
 class BossCount {
 	private var kills = 0
 	private var goal: Int? = null
+	private var countedFamily: SlayerFamily? = null
 	val display get() = goal?.let { "$kills/$it" } ?: kills.toString()
 
 	fun killed(family: SlayerFamily, sendToParty: Boolean): String? {
 		if (kills == (goal ?: Int.MAX_VALUE)) return null
+		countedFamily = if (kills == 0 || countedFamily == family) family else null
 		kills++
 		if (!sendToParty) return null
 		val noun = if (kills == 1 && goal == null) "boss" else "bosses"
@@ -17,7 +19,8 @@ class BossCount {
 			kills -> " (goal reached)"
 			else -> " (${target - kills} left)"
 		}
-		return "pc killed $display ${family.displayName} $noun$remaining"
+		val name = countedFamily?.displayName ?: "Slayer"
+		return "pc killed $display $name $noun$remaining"
 	}
 
 	fun edit(input: String): Boolean {
@@ -45,6 +48,7 @@ class BossCount {
 
 	private fun set(next: Long, target: Int?): Boolean {
 		if (next !in 0L..(target ?: Int.MAX_VALUE).toLong()) return false
+		if (kills.toLong() != next) countedFamily = null
 		kills = next.toInt()
 		goal = target
 		return true

@@ -48,7 +48,8 @@ class SoulcryTimer {
 	}
 
 	fun sound(id: String, pitch: Float, volume: Float, distanceSquared: Double, now: Long): Boolean {
-		if (!awaiting(now) || id != "minecraft:entity.ghast.ambient" || distanceSquared !in 0.0..9.0) return false
+		if (!awaiting(now) || (id != "minecraft:entity.ghast.ambient" && id != "minecraft:entity.ghast.scream") ||
+			distanceSquared !in 0.0..9.0) return false
 		if (abs(pitch - 0.4920635f) > 0.0001f || abs(volume - 0.15f) > 0.0001f) return false
 		return accept(now, DURATION_MS)
 	}

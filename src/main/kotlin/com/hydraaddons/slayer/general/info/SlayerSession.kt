@@ -27,11 +27,18 @@ class SlayerSession {
 	private var cycles = 0
 	var stats: SlayerStats? = null
 		private set
+	var encounterRevision = 0L
+		private set
 
 	fun pause() {
-		quest = null
-		fight = null
+		setEncounter(null, null)
 		previous = null
+	}
+
+	private fun setEncounter(quest: Long?, fight: Fight?) {
+		if (this.quest != quest || this.fight !== fight) encounterRevision++
+		this.quest = quest
+		this.fight = fight
 	}
 
 	fun active(now: Long): Boolean {
@@ -47,8 +54,7 @@ class SlayerSession {
 		when {
 			line == "SLAYER QUEST STARTED!" -> {
 				if (!recent(previous, now)) previous = null
-				quest = now
-				fight = null
+				setEncounter(now, null)
 			}
 			line == "SLAYER QUEST FAILED!" || line == "SLAYER QUEST CANCELLED!" -> pause()
 			line == "SLAYER QUEST COMPLETE!" || line == "NICE! SLAYER BOSS SLAIN!" ||
@@ -59,7 +65,7 @@ class SlayerSession {
 				val family = boss.family ?: return null
 				if (fight?.family == family && active(now)) return null
 				if (fight != null || !active(now)) pause()
-				fight = Fight(family, now)
+				setEncounter(quest, Fight(family, now))
 			}
 		}
 		return null
@@ -68,8 +74,7 @@ class SlayerSession {
 	private fun finish(now: Long): SlayerFamily? {
 		val current = fight ?: return null
 		val started = quest
-		fight = null
-		quest = null
+		setEncounter(null, null)
 		val duration = now - current.spawned
 		if (duration !in 0..FIGHT_LIMIT) return null
 		killTime += duration

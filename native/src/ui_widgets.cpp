@@ -1,5 +1,6 @@
 #include "ui_layout.h"
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <cstdio>
 
@@ -32,7 +33,8 @@ static void toggle(MenuFrame& frame, const PanelLayout& panel, ModuleUi& module,
 	const ImVec2 toggleMin(panel.contentX + panel.contentWidth - toggleWidth,
 						   rowY + (rowHeightPx - toggleHeight) * 0.5f);
 	const ImVec2 toggleMax(toggleMin.x + toggleWidth, toggleMin.y + toggleHeight);
-	const bool tHovered = inRect(frame.mouse, toggleMin, toggleMax);
+	const bool inList = frame.mouse.y >= panel.listTop && frame.mouse.y < panel.listBottom;
+	const bool tHovered = inList && inRect(frame.mouse, toggleMin, toggleMax);
 	const float tHover =
 		frame.state.anim("sethover|" + animationKey, tHovered ? 1.0f : 0.0f, kAnimFast, frame.deltaTime);
 	const float tAnim =
@@ -53,7 +55,8 @@ static void keybind(MenuFrame& frame, const PanelLayout& panel, ModuleUi& module
 					 frame.textMuted, setting.label.c_str());
 	const ImVec2 boxMin(panel.contentX, rowY + 23.0f * frame.scale);
 	const ImVec2 boxMax(panel.contentX + panel.contentWidth, rowY + 51.0f * frame.scale);
-	const bool hovered = inRect(frame.mouse, boxMin, boxMax);
+	const bool inList = frame.mouse.y >= panel.listTop && frame.mouse.y < panel.listBottom;
+	const bool hovered = inList && inRect(frame.mouse, boxMin, boxMax);
 	const bool listening = frame.state.captureModule == module.id && frame.state.captureSetting == setting.id;
 	const float hoverAnim =
 		frame.state.anim("kbhover|" + animationKey, hovered ? 1.0f : 0.0f, kAnimFast, frame.deltaTime);
@@ -74,19 +77,20 @@ static void keybind(MenuFrame& frame, const PanelLayout& panel, ModuleUi& module
 	}
 }
 
-static void options(MenuFrame& frame, ModuleUi& module, SettingUi& setting, const std::string& animationKey,
-					ImVec2 fieldMin, ImVec2 fieldMax, int index, bool isOpen) {
+static void options(MenuFrame& frame, const PanelLayout& panel, ModuleUi& module, SettingUi& setting,
+					const std::string& animationKey, ImVec2 fieldMin, ImVec2 fieldMax, int index, bool isOpen) {
 	const float optionsH = optionListHeight(setting) * frame.scale;
 	const ImVec2 listMin(fieldMin.x, fieldMax.y + listGap * setting.expansion * frame.scale);
 	const ImVec2 listMax(fieldMax.x, listMin.y + optionsH);
 	frame.drawList->AddRectFilled(listMin, listMax, rgba(28, 28, 33, 250 * frame.alpha), 7.0f * frame.scale);
 	frame.drawList->AddRect(listMin, listMax, rgba(255, 255, 255, 28 * frame.alpha), 7.0f * frame.scale, 1.0f, 0);
 	frame.drawList->PushClipRect(listMin, listMax, true);
+	const bool inList = frame.mouse.y >= panel.listTop && frame.mouse.y < panel.listBottom;
 	for (size_t i = 0; i < setting.options.size(); ++i) {
 		const float oy0 = listMin.y + (optionPadding + i * optionStride) * frame.scale;
 		const ImVec2 optMin(listMin.x + 4.0f * frame.scale, oy0 + 2.0f * frame.scale);
 		const ImVec2 optMax(listMax.x - 4.0f * frame.scale, oy0 + (optionStride - 2.f) * frame.scale);
-		const bool optHovered = isOpen && optMax.y <= listMax.y && inRect(frame.mouse, optMin, optMax);
+		const bool optHovered = isOpen && inList && optMax.y <= listMax.y && inRect(frame.mouse, optMin, optMax);
 		const float optHover = frame.state.anim("ddopt|" + animationKey + "|" + std::to_string(i),
 												optHovered ? 1.0f : 0.0f, kAnimFast, frame.deltaTime);
 		if (optHover > 0.01f) {
@@ -117,7 +121,8 @@ static void dropdown(MenuFrame& frame, const PanelLayout& panel, ModuleUi& modul
 					 frame.textMuted, setting.label.c_str());
 	const ImVec2 fieldMin(panel.contentX, rowY + 23.0f * frame.scale);
 	const ImVec2 fieldMax(panel.contentX + panel.contentWidth, rowY + 51.0f * frame.scale);
-	const bool hovered = inRect(frame.mouse, fieldMin, fieldMax);
+	const bool inList = frame.mouse.y >= panel.listTop && frame.mouse.y < panel.listBottom;
+	const bool hovered = inList && inRect(frame.mouse, fieldMin, fieldMax);
 	const float hoverAnim =
 		frame.state.anim("ddhover|" + animationKey, hovered ? 1.0f : 0.0f, kAnimFast, frame.deltaTime);
 	const float expansion = setting.expansion;
@@ -148,17 +153,26 @@ static void dropdown(MenuFrame& frame, const PanelLayout& panel, ModuleUi& modul
 	}
 
 	if (expansion > 0.01f && !setting.options.empty()) {
-		options(frame, module, setting, animationKey, fieldMin, fieldMax, index, isOpen);
+		options(frame, panel, module, setting, animationKey, fieldMin, fieldMax, index, isOpen);
 	}
+}
+
+static std::string formatDouble(double value) {
+	char buf[64];
+	const auto [ptr, ec] = std::to_chars(buf, buf + sizeof(buf), value, std::chars_format::fixed, 6);
+	return ec == std::errc{} ? std::string(buf, ptr) : "0.000000";
 }
 
 static void dragSlider(MenuFrame& frame, const PanelLayout& panel, ModuleUi& module, SettingUi& setting, bool range,
 					   double span) {
+	if (!ImGui::IsMousePosValid(&frame.mouse) || span < 0.0) return;
 	const double frac = std::clamp((frame.mouse.x - panel.contentX) / std::max(1.0f, panel.contentWidth), 0.0f, 1.0f);
 	double raw = setting.min + (setting.quadratic ? frac * frac : frac) * span;
 	if (setting.step > 0.0) {
-		raw = std::round((raw - setting.min) / setting.step) * setting.step + setting.min;
+		const double stepped = std::round((raw - setting.min) / setting.step) * setting.step + setting.min;
+		if (std::isfinite(stepped)) raw = stepped;
 	}
+	if (!std::isfinite(raw)) return;
 	raw = std::clamp(std::round(raw * 1000000.0) / 1000000.0, setting.min, setting.max);
 	if (frame.state.chooseThumb && raw != setting.value) {
 		frame.state.dragUpper = raw > setting.value;
@@ -169,11 +183,10 @@ static void dragSlider(MenuFrame& frame, const PanelLayout& panel, ModuleUi& mod
 	if (raw != thumb) {
 		thumb = raw;
 		if (range) {
-			const auto pair =
-				std::to_string(static_cast<int>(setting.value)) + "|" + std::to_string(static_cast<int>(setting.upper));
-			frame.state.events.push_back({"range", module.id, setting.id, pair});
+			frame.state.events.push_back({"range", module.id, setting.id,
+				std::to_string(std::llround(setting.value)), std::to_string(std::llround(setting.upper))});
 		} else {
-			frame.state.events.push_back({"value", module.id, setting.id, std::to_string(raw)});
+			frame.state.events.push_back({"value", module.id, setting.id, formatDouble(raw)});
 		}
 	}
 }

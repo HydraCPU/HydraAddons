@@ -938,35 +938,62 @@ bool    ImGui_ImplOpenGL3_CreateDeviceObjects()
         fragment_shader = fragment_shader_glsl_130;
     }
 
+    GLuint vert_handle = 0, frag_handle = 0;
+    const auto finish = [&](bool success)
+    {
+        if (!success && bd->ShaderHandle)
+        {
+            glDeleteProgram(bd->ShaderHandle);
+            bd->ShaderHandle = 0;
+        }
+        if (vert_handle)
+            glDeleteShader(vert_handle);
+        if (frag_handle)
+            glDeleteShader(frag_handle);
+
+        // Restore modified GL state
+        glBindTexture(GL_TEXTURE_2D, last_texture);
+        glBindBuffer(GL_ARRAY_BUFFER, last_array_buffer);
+#ifdef IMGUI_IMPL_OPENGL_MAY_HAVE_BIND_BUFFER_PIXEL_UNPACK
+        if (bd->GlVersion >= 210) { glBindBuffer(GL_PIXEL_UNPACK_BUFFER, last_pixel_unpack_buffer); }
+#endif
+#ifdef IMGUI_IMPL_OPENGL_USE_VERTEX_ARRAY
+        glBindVertexArray(last_vertex_array);
+#endif
+        return success;
+    };
+
     // Create shaders
     const GLchar* vertex_shader_with_version[2] = { bd->GlslVersionString, vertex_shader };
-    GLuint vert_handle;
     GL_CALL(vert_handle = glCreateShader(GL_VERTEX_SHADER));
+    if (!vert_handle)
+        return finish(false);
     glShaderSource(vert_handle, 2, vertex_shader_with_version, nullptr);
     glCompileShader(vert_handle);
     if (!CheckShader(vert_handle, "vertex shader"))
-        return false;
+        return finish(false);
 
     const GLchar* fragment_shader_with_version[2] = { bd->GlslVersionString, fragment_shader };
-    GLuint frag_handle;
     GL_CALL(frag_handle = glCreateShader(GL_FRAGMENT_SHADER));
+    if (!frag_handle)
+        return finish(false);
     glShaderSource(frag_handle, 2, fragment_shader_with_version, nullptr);
     glCompileShader(frag_handle);
     if (!CheckShader(frag_handle, "fragment shader"))
-        return false;
+        return finish(false);
 
     // Link
     bd->ShaderHandle = glCreateProgram();
+    if (!bd->ShaderHandle)
+        return finish(false);
     glAttachShader(bd->ShaderHandle, vert_handle);
     glAttachShader(bd->ShaderHandle, frag_handle);
     glLinkProgram(bd->ShaderHandle);
     if (!CheckProgram(bd->ShaderHandle, "shader program"))
-        return false;
+        return finish(false);
 
     glDetachShader(bd->ShaderHandle, vert_handle);
     glDetachShader(bd->ShaderHandle, frag_handle);
-    glDeleteShader(vert_handle);
-    glDeleteShader(frag_handle);
 
     bd->AttribLocationTex = glGetUniformLocation(bd->ShaderHandle, "Texture");
     bd->AttribLocationProjMtx = glGetUniformLocation(bd->ShaderHandle, "ProjMtx");
@@ -992,17 +1019,7 @@ bool    ImGui_ImplOpenGL3_CreateDeviceObjects()
     }
 #endif
 
-    // Restore modified GL state
-    glBindTexture(GL_TEXTURE_2D, last_texture);
-    glBindBuffer(GL_ARRAY_BUFFER, last_array_buffer);
-#ifdef IMGUI_IMPL_OPENGL_MAY_HAVE_BIND_BUFFER_PIXEL_UNPACK
-    if (bd->GlVersion >= 210) { glBindBuffer(GL_PIXEL_UNPACK_BUFFER, last_pixel_unpack_buffer); }
-#endif
-#ifdef IMGUI_IMPL_OPENGL_USE_VERTEX_ARRAY
-    glBindVertexArray(last_vertex_array);
-#endif
-
-    return true;
+    return finish(true);
 }
 
 void    ImGui_ImplOpenGL3_DestroyDeviceObjects()

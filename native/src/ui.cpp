@@ -1,5 +1,6 @@
 #include "ui_layout.h"
 #include "glfw_keys.h"
+#include "json.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -65,6 +66,8 @@ void MenuState::selectCategory(const CategoryUi& category) {
 	if (!currentSection(category)) {
 		activeSection = category.sections.empty() ? "" : category.sections.front().id;
 	}
+	modulesScroll = 0.0f;
+	modulesScrollTarget = 0.0f;
 	setPanel("");
 }
 
@@ -101,6 +104,7 @@ void MenuState::requestOpen(bool value) {
 void MenuState::cancelInput() {
 	editor = {};
 	draggingSlider = false;
+	chooseThumb = false;
 	dragModule.clear();
 	dragSetting.clear();
 	clearCapturePending();
@@ -109,33 +113,33 @@ void MenuState::cancelInput() {
 void MenuState::clearCapturePending() {
 	captureModule.clear();
 	captureSetting.clear();
+	bindVisual.clear();
+	bindPhase = 0.0f;
 	pendingAlt = 0;
 }
 
 std::string MenuState::collectEvents() {
-	std::string out;
+	if (events.empty()) return {};
+	auto payload = nlohmann::json::array();
 	for (const auto& event : events) {
-		out += event.type;
-		out += '|';
-		out += event.moduleId;
-		out += '|';
-		out += event.settingId;
-		out += '|';
-		out += event.value;
-		out += '\n';
+		auto fields = nlohmann::json::array({event.type, event.moduleId, event.settingId, event.value});
+		if (event.extraValue) fields.push_back(*event.extraValue);
+		payload.push_back(std::move(fields));
 	}
+	auto out = payload.dump(-1, ' ', true);
 	events.clear();
 	return out;
 }
 
 void MenuState::setModuleBinding(ModuleUi& module, int key, bool hold) {
+	if (module.bindKey != key) module.bindConflict.clear();
 	module.bindKey = key;
 	if (!module.menuKey.empty()) {
 		events.push_back({"value", module.id, module.menuKey, std::to_string(key)});
 		return;
 	}
-	module.holdBind = hold;
-	events.push_back({"bind", module.id, hold ? "1" : "0", std::to_string(key)});
+	module.holdBind = module.supportsHoldBind && hold;
+	events.push_back({"bind", module.id, module.holdBind ? "1" : "0", std::to_string(key)});
 }
 
 void MenuState::applyBinding(int key) {
@@ -150,7 +154,7 @@ void MenuState::applyBinding(int key) {
 	clearCapturePending();
 }
 
-bool MenuState::onRawKey(int glfwKey, int action) {
+bool MenuState::onRawKey(int glfwKey, int action, bool searchShortcut) {
 	if (!openRequested) return false;
 	if (editor.active()) {
 		if (glfwKey == keys::ESCAPE && action == keys::PRESS) editor = {};
@@ -168,7 +172,7 @@ bool MenuState::onRawKey(int glfwKey, int action) {
 	}
 	if (action != keys::PRESS || glfwKey <= 0) return false;
 	const bool escape = glfwKey == keys::ESCAPE;
-	const bool shortcut = !search.focused && std::any_of(modules.begin(), modules.end(), [glfwKey](const ModuleUi& module) {
+	const bool shortcut = !searchShortcut && !search.focused && std::any_of(modules.begin(), modules.end(), [glfwKey](const ModuleUi& module) {
 		return !module.menuKey.empty() && module.bindKey == glfwKey;
 	});
 	if (escape || shortcut) {
@@ -229,7 +233,7 @@ void AppUi::frame(ImDrawList* drawList, ImVec2 origin, ImVec2 size, float deltaT
 	}
 	drawList->PopClipRect();
 	drawList->AddRect(winMin, winMax, rgba(255, 255, 255, 26 * alpha), radius);
-	if (frame.mouseReleased && state.draggingSlider) {
+	if ((frame.mouseReleased || !frame.mouseDown) && state.draggingSlider) {
 		state.draggingSlider = false;
 		state.dragModule.clear();
 		state.dragSetting.clear();

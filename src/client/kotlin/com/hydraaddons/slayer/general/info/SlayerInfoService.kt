@@ -1,8 +1,9 @@
 package com.hydraaddons.slayer.general.info
 
+import com.hydraaddons.util.monotonicMillis
 import com.hydraaddons.gui.HudPanel
 import com.hydraaddons.gui.HudPanelSource
-import com.hydraaddons.module.ModuleRegistry
+import com.hydraaddons.ModuleRegistry
 import com.hydraaddons.slayer.SlayerFamily
 import net.minecraft.client.Minecraft
 import net.minecraft.network.chat.Component
@@ -21,7 +22,8 @@ object SlayerInfoService : HudPanelSource {
 
 	val countDisplay get() = count.display
 	val includeOthers get() = state.enabled && !state.bool("own")
-	private fun now() = System.nanoTime() / 1_000_000L
+	internal val encounterRevision get() = session.encounterRevision
+	private fun now() = monotonicMillis()
 
 	fun tick() {
 		if (enabled && !state.enabled) pause()

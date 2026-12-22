@@ -14,9 +14,9 @@ static void drawCard(const HudPanel& panel, ImDrawList* draw, ImVec2 pos, ImVec2
 	const ImVec2 end(pos.x + size.x, pos.y + size.y);
 	const float left = pos.x + 13 * s;
 	const float right = end.x - 13 * s;
-	const float title = std::round(13 * s);
-	const float label = std::round(12 * s);
-	const float small = std::round(10 * s);
+	const float title = std::max(1.0f, std::round(13 * s));
+	const float label = std::max(1.0f, std::round(12 * s));
+	const float small = std::max(1.0f, std::round(10 * s));
 	const float mid = pos.y + 17 * s;
 	const auto white = IM_COL32(247, 248, 251, 255);
 	if (panel.background || editing) {
@@ -48,15 +48,19 @@ static void editPosition(MenuState& state, ImVec2& pos, ImVec2 size, ImVec2 limi
 		editor.offset = {io.MousePos.x - pos.x, io.MousePos.y - pos.y};
 		editor.dragging = true;
 	}
-	if (!editor.dragging || !ImGui::IsMousePosValid()) return;
+	if (!editor.dragging) return;
+	if (!ImGui::IsMousePosValid()) {
+		if (io.MouseReleased[0] || !io.MouseDown[0]) editor = {};
+		return;
+	}
 	pos.x = std::clamp(io.MousePos.x - editor.offset.x, 0.f, limits.x);
 	pos.y = std::clamp(io.MousePos.y - editor.offset.y, 0.f, limits.y);
-	if (!io.MouseReleased[0]) return;
+	if (!io.MouseReleased[0] && io.MouseDown[0]) return;
 	auto& anchor = state.panel.anchor;
 	if (limits.x > 0) anchor.x = pos.x / limits.x;
 	if (limits.y > 0) anchor.y = pos.y / limits.y;
 	const auto encode = [](float n) { return std::to_string(std::lround(n * 10000)); };
-	state.events.push_back({"position", editor.module, editor.setting, encode(anchor.x) + "|" + encode(anchor.y)});
+	state.events.push_back({"position", editor.module, editor.setting, encode(anchor.x), encode(anchor.y)});
 	editor = {};
 }
 
@@ -65,24 +69,34 @@ void drawHudPanel(MenuState& state, ImDrawList* draw, ImVec2 screen, float scale
 	const bool editing = state.editor.active();
 	if (!editing && !panel.visible) return;
 	float width = 196;
+	const float titleSize = std::max(1.0f, std::round(13 * scale));
+	const float smallSize = std::max(1.0f, std::round(10 * scale));
+	width = std::max(width, 46 + (textWidth(bold, titleSize, panel.title) + textWidth(regular, smallSize, panel.status)) / std::max(0.01f, scale));
 	for (const auto& row : panel.rows) {
-		const float size = std::round(12 * scale);
-		width = std::max(width, 46 + (textWidth(regular, size, row.label) + textWidth(bold, size, row.value)) / scale);
+		const float size = std::max(1.0f, std::round(12 * scale));
+		width = std::max(width, 46 + (textWidth(regular, size, row.label) + textWidth(bold, size, row.value)) / std::max(0.01f, scale));
 	}
 	const float height = 45 + 21.f * panel.rows.size();
 	const float s = std::min({scale, screen.x / width, screen.y / height});
-	const ImVec2 size(std::round(width * s), std::round(height * s));
-	const ImVec2 limits(screen.x - size.x, screen.y - size.y);
-	ImVec2 pos(std::round(limits.x * panel.anchor.x), std::round(limits.y * panel.anchor.y));
+	const ImVec2 size(std::min(screen.x, std::round(width * s)), std::min(screen.y, std::round(height * s)));
+	const ImVec2 limits(std::max(0.f, screen.x - size.x), std::max(0.f, screen.y - size.y));
+	const float anchorX = std::isfinite(panel.anchor.x) ? std::clamp(panel.anchor.x, 0.f, 1.f) : 0.f;
+	const float anchorY = std::isfinite(panel.anchor.y) ? std::clamp(panel.anchor.y, 0.f, 1.f) : 0.f;
+	ImVec2 pos(std::round(limits.x * anchorX), std::round(limits.y * anchorY));
 	if (editing) {
 		draw->AddRectFilled({0, 0}, screen, IM_COL32(5, 6, 9, 125));
 		editPosition(state, pos, size, limits);
 		const char* hint = "Drag to move   /   Release to save   /   Esc to cancel";
-		const float font = std::round(12 * s);
-		const float x = (screen.x - regular->CalcTextSizeA(font, FLT_MAX, 0, hint).x) / 2;
+		const float font = std::max(1.0f, std::round(12 * s));
+		const float hintWidth = regular->CalcTextSizeA(font, FLT_MAX, 0, hint).x;
+		const float pad = 13 * s;
+		const float boxLeft = std::max(0.f, (screen.x - hintWidth) * 0.5f - pad);
+		const float boxRight = std::min(screen.x, screen.x - boxLeft);
 		const float y = pos.y < 55 * s ? screen.y - 30 * s : 30 * s;
-		draw->AddRectFilled({x - 13 * s, y - 15 * s}, {screen.x - x + 13 * s, y + 15 * s}, IM_COL32(15, 16, 20, 230), 8 * s);
-		drawCenteredText(draw, regular, font, {x, y}, IM_COL32_WHITE, hint);
+		draw->AddRectFilled({boxLeft, y - 15 * s}, {boxRight, y + 15 * s}, IM_COL32(15, 16, 20, 230), 8 * s);
+		draw->PushClipRect({boxLeft + 4 * s, y - 15 * s}, {boxRight - 4 * s, y + 15 * s}, true);
+		drawCenteredText(draw, regular, font, {std::max(boxLeft + pad, (screen.x - hintWidth) * 0.5f), y}, IM_COL32_WHITE, hint);
+		draw->PopClipRect();
 	}
 	drawCard(panel, draw, pos, size, s, regular, bold, editing);
 }

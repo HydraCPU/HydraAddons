@@ -14,16 +14,24 @@ class BeaconTrack {
 		private set
 	var landed: BlockPos? = null
 		private set
+	var owned = false
+		private set
 	var deadline = 0L
 		private set
 	private var lastSeen = 0L
 	private var position: Vec3? = null
 
-	fun hold(id: UUID, target: SlayerTarget, player: String, point: Vec3): Boolean {
+	fun hold(id: UUID, target: SlayerTarget, player: String, point: Vec3): Boolean =
+		holdAny(id, target, player, point, allowOther = false)
+
+	fun holdAny(id: UUID, target: SlayerTarget, player: String, point: Vec3, allowOther: Boolean): Boolean {
 		if (origin != null || landed != null) return false
-		if (VoidgloomObservation.owned(id, target, player) == null) return false
+		val observation = if (allowOther) VoidgloomObservation.any(id, target, player)
+			else VoidgloomObservation.owned(id, target, player)
+		if (observation == null) return false
 		holder = id
 		origin = point
+		owned = observation.owned
 		return true
 	}
 
@@ -56,7 +64,9 @@ class BeaconTrack {
 		if (!beacon && pos == landed) clear()
 		val last = position ?: return
 		if (!beacon || last.distanceToSqr(Vec3.atCenterOf(pos)) > LANDING_RADIUS_SQUARED) return
+		val wasOwned = owned
 		clear()
+		owned = wasOwned
 		landed = pos.immutable()
 		deadline = now + GLYPH_LIFETIME
 	}
@@ -72,6 +82,7 @@ class BeaconTrack {
 		flying = null
 		position = null
 		landed = null
+		owned = false
 		deadline = 0L
 		lastSeen = 0L
 	}

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <optional>
 #include <string>
 #include <vector>
 #include <unordered_map>
@@ -44,8 +45,10 @@ struct ModuleUi {
 	std::string section;
 	bool settingsOnly = false;
 	std::string menuKey;
+	std::string bindConflict;
 	bool canBind() const { return !settingsOnly || !menuKey.empty(); }
 	int bindKey = 0;
+	bool supportsHoldBind = false;
 	bool holdBind = false;
 	bool enabled = false;
 	std::vector<SettingUi> settings;
@@ -68,6 +71,7 @@ struct UiEvent {
 	std::string moduleId;
 	std::string settingId;
 	std::string value;
+	std::optional<std::string> extraValue = std::nullopt;
 };
 
 struct ModuleSearch {
@@ -89,7 +93,7 @@ struct MenuState {
 	void toggle(ModuleUi& module);
 	void loadSchema(const std::string& text);
 	std::string collectEvents();
-	bool onRawKey(int glfwKey, int action);
+	bool onRawKey(int glfwKey, int action, bool searchShortcut = false);
 	void clearCapturePending();
 	void applyBinding(int key);
 	void setModuleBinding(ModuleUi& module, int key, bool hold);
@@ -117,6 +121,8 @@ struct MenuState {
 
 	float panelScroll = 0.0f;
 	float panelScrollTarget = 0.0f;
+	float modulesScroll = 0.0f;
+	float modulesScrollTarget = 0.0f;
 	std::unordered_map<std::string, ColorPicker> pickers;
 	bool draggingSlider = false;
 	bool dragUpper = false;
@@ -141,7 +147,7 @@ class AppUi {
 	std::string collectEvents() { return state.collectEvents(); }
 	void frame(ImDrawList* drawList, ImVec2 origin, ImVec2 size, float deltaTime, float openAlpha, float scale,
 			   ImFont* regular, ImFont* semibold);
-	bool onRawKey(int key, int action) { return state.onRawKey(key, action); }
+	bool onRawKey(int key, int action, bool searchShortcut = false) { return state.onRawKey(key, action, searchShortcut); }
 	bool isOpenRequested() const { return state.openRequested; }
 	bool isCapturingBinding() const { return !state.captureModule.empty(); }
 	void requestOpen(bool value) { state.requestOpen(value); }

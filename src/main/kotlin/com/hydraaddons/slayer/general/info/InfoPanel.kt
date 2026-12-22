@@ -2,7 +2,7 @@ package com.hydraaddons.slayer.general.info
 
 import com.google.gson.JsonObject
 import com.hydraaddons.gui.HudPanel
-import com.hydraaddons.gui.HudPosition
+import com.hydraaddons.module.HudPosition
 import com.hydraaddons.module.ModuleState
 import java.util.Locale
 

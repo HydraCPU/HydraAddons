@@ -92,13 +92,14 @@ static void drawSettings(MenuFrame& frame, const PanelLayout& panel, ModuleUi& m
 	}
 	frame.drawList->PopClipRect();
 
-	if (maxScroll > 0.5f) {
+	if (maxScroll > 0.5f && totalHeight > 0.0f) {
 		const float trackX = panel.min.x + panel.width - 8.0f * frame.scale;
 		const float trackTop = panel.listTop + 4.0f * frame.scale;
 		const float trackBottom = panel.listBottom - 4.0f * frame.scale;
 		const float trackH = trackBottom - trackTop;
-		const float thumbH = std::max(24.0f * frame.scale, trackH * (listHeight / totalHeight));
-		const float thumbY = trackTop + (trackH - thumbH) * (frame.state.panelScroll / maxScroll);
+		if (trackH <= 0.0f) return;
+		const float thumbH = std::min(trackH, std::max(24.0f * frame.scale, trackH * (listHeight / totalHeight)));
+		const float thumbY = trackTop + (trackH - thumbH) * std::clamp(frame.state.panelScroll / maxScroll, 0.0f, 1.0f);
 		frame.drawList->AddRectFilled(ImVec2(trackX, trackTop), ImVec2(trackX + 3.0f * frame.scale, trackBottom),
 									  rgba(255, 255, 255, 18 * frame.alpha), 2.0f * frame.scale);
 		frame.drawList->AddRectFilled(ImVec2(trackX, thumbY), ImVec2(trackX + 3.0f * frame.scale, thumbY + thumbH),

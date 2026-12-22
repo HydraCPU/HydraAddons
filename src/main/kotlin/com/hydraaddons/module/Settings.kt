@@ -1,7 +1,5 @@
 package com.hydraaddons.module
 
-import com.hydraaddons.gui.HudPosition
-
 enum class SettingType {
 	TOGGLE,
 	SLIDER,
@@ -44,8 +42,12 @@ sealed class SettingSpec(
 	) : SettingSpec(id, label, SettingType.RANGE) {
 		fun normalize(raw: IntRange): IntRange {
 			fun snap(value: Int): Int {
-				val offset = value.coerceIn(bounds) - bounds.first
-				return (bounds.first + (offset + step / 2) / step * step).coerceIn(bounds)
+				val clamped = value.coerceIn(bounds).toLong()
+				if (step <= 0) return clamped.toInt()
+				val offset = clamped - bounds.first.toLong()
+				val stepL = step.toLong()
+				return (bounds.first.toLong() + (offset + stepL / 2L) / stepL * stepL)
+					.coerceIn(bounds.first.toLong(), bounds.last.toLong()).toInt()
 			}
 			val a = snap(raw.first)
 			val b = snap(raw.last)
@@ -79,15 +81,22 @@ object SpecDefaults {
 
 	fun clamp(spec: SettingSpec, raw: Any): Any = when (spec) {
 		is SettingSpec.Position -> (raw as? HudPosition)?.bounded() ?: spec.default
-		is SettingSpec.Color -> (raw as? Number)?.toLong()?.coerceIn(0L, 0xFFFFFFL)?.toInt() ?: spec.default
+		is SettingSpec.Color -> {
+			val number = (raw as? Number)?.toDouble() ?: return spec.default
+			if (!number.isFinite()) spec.default else number.toLong().coerceIn(0L, 0xFFFFFFL).toInt()
+		}
 		is SettingSpec.Toggle -> raw as? Boolean ?: spec.default
 		is SettingSpec.Range -> spec.normalize(raw as? IntRange ?: spec.default)
 		is SettingSpec.Slider -> {
-			val number = (raw as? Number)?.toDouble() ?: spec.default
+			val number = (raw as? Number)?.toDouble() ?: return spec.default
+			if (!number.isFinite()) return spec.default
 			val snapped = if (spec.step > 0.0) Math.round((number - spec.min) / spec.step) * spec.step + spec.min else number
 			(Math.round(snapped * 1_000_000.0) / 1_000_000.0).coerceIn(spec.min, spec.max)
 		}
 		is SettingSpec.Dropdown -> ((raw as? Number)?.toInt() ?: spec.defaultIndex).coerceIn(0, (spec.options.size - 1).coerceAtLeast(0))
-		is SettingSpec.Keybind -> (raw as? Number)?.toInt() ?: spec.defaultKey
+		is SettingSpec.Keybind -> {
+			val key = (raw as? Number)?.toInt() ?: return spec.defaultKey
+			if (key < 0) spec.defaultKey else key
+		}
 	}
 }

@@ -8,9 +8,10 @@ class ModuleHotkeys(
 
 	fun isPressed(key: Int) = key in pressed
 
-	fun press(key: Int): Boolean {
-		if (key <= 0 || states.none { it.bindKey == key }) return false
-		if (!pressed.add(key)) return true
+	fun press(key: Int, vanillaReserved: Boolean = false): Boolean {
+		if (repeat(key, vanillaReserved)) return true
+		if (key <= 0 || vanillaReserved || states.none { it.bindKey == key }) return false
+		pressed.add(key)
 		for (state in states) {
 			if (state.bindKey != key) continue
 			if (state.holdBind) {
@@ -23,12 +24,28 @@ class ModuleHotkeys(
 		return true
 	}
 
+	fun repeat(key: Int, vanillaReserved: Boolean): Boolean {
+		if (!isPressed(key)) return false
+		if (vanillaReserved) clearHeld(key)
+		return true
+	}
+
+	fun cancelReservedHolds(isReserved: (Int) -> Boolean) {
+		for (key in pressed) {
+			if (isReserved(key)) clearHeld(key)
+		}
+	}
+
 	fun release(key: Int): Boolean {
 		if (!pressed.remove(key)) return false
+		clearHeld(key)
+		return true
+	}
+
+	private fun clearHeld(key: Int) {
 		for (state in states) {
 			if (state.bindKey == key) state.held = false
 		}
-		return true
 	}
 
 	fun reset() {

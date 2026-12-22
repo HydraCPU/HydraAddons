@@ -32,11 +32,26 @@ object SlayerTracersModule {
 		},
 	)
 
-	fun selection(state: ModuleState): SlayerTracerSelection? {
-		if (!state.enabled) return null
+	fun selection(state: ModuleState): SlayerTracerSelection? = if (state.enabled) filters(state) else null
+
+	internal fun filters(state: ModuleState): SlayerTracerSelection? {
 		val bosses = SlayerFamily.entries.filterTo(mutableSetOf()) { state.bool(bossId(it)) }
 		val minibosses = minibossFamilies.filterTo(mutableSetOf()) { state.bool(minibossId(it)) }
 		return if (bosses.isEmpty() && minibosses.isEmpty()) null else SlayerTracerSelection(bosses, minibosses)
+	}
+}
+
+class SlayerTracerSelectionCache(private val state: ModuleState) {
+	private var cachedVersion = -1L
+	private var cached: SlayerTracerSelection? = null
+
+	fun selection(version: Long): SlayerTracerSelection? {
+		if (!state.enabled) return null
+		if (cachedVersion != version) {
+			cached = SlayerTracersModule.filters(state)
+			cachedVersion = version
+		}
+		return cached
 	}
 }
 

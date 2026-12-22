@@ -1,16 +1,18 @@
-package com.hydraaddons.module
+package com.hydraaddons.gui
 
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
-import com.hydraaddons.gui.GuiModule
+import com.hydraaddons.module.Category
+import com.hydraaddons.module.ModuleState
+import com.hydraaddons.module.SettingSpec
 import com.hydraaddons.slayer.general.SlayerVisibility
 
 internal object MenuSchema {
-	fun encode(states: Map<String, ModuleState>): String {
+	fun encode(states: Map<String, ModuleState>, bindConflicts: Map<Int, String> = emptyMap()): String {
 		val root = JsonObject()
 		root.add("categories", categories(states))
 		root.add("modules", JsonArray().apply {
-			for (state in states.values) add(moduleJson(state))
+			for (state in states.values) add(moduleJson(state, bindConflicts))
 		})
 		return root.toString()
 	}
@@ -24,7 +26,7 @@ internal object MenuSchema {
 			item.addProperty("icon", category.iconName)
 			if (category == Category.SLAYERS) {
 				val sections = JsonArray()
-				for (section in SlayerVisibility.visibleSections(states.getValue(SlayerVisibility.ID))) {
+				for (section in states[SlayerVisibility.ID]?.let(SlayerVisibility::visibleSections).orEmpty()) {
 					val tab = JsonObject()
 					tab.addProperty("id", section.name)
 					tab.addProperty("name", section.displayName)
@@ -37,7 +39,7 @@ internal object MenuSchema {
 		return categories
 	}
 
-	private fun moduleJson(state: ModuleState): JsonObject {
+	private fun moduleJson(state: ModuleState, bindConflicts: Map<Int, String>): JsonObject {
 		val module = state.module
 		val item = JsonObject()
 		item.addProperty("id", module.id)
@@ -46,12 +48,18 @@ internal object MenuSchema {
 		item.addProperty("category", module.category.name)
 		module.section?.let { item.addProperty("section", it) }
 		item.addProperty("settingsOnly", module.settingsOnly)
-		if (module.id == GuiModule.ID) item.addProperty("menuKey", GuiModule.OPEN)
+		val menuKey = GuiModule.OPEN.takeIf { module.id == GuiModule.ID }
+		menuKey?.let { item.addProperty("menuKey", it) }
 		item.addProperty("enabled", state.configuredEnabled)
-		item.addProperty("bindKey", state.bindKey)
+		val bindKey = menuKey?.let(state::int) ?: state.bindKey
+		item.addProperty("bindKey", bindKey)
+		if (bindKey > 0) bindConflicts[bindKey]?.let { item.addProperty("bindConflict", it) }
 		item.addProperty("holdBind", state.holdBind)
+		item.addProperty("supportsHoldBind", module.supportsHoldBind)
 		val settingsJson = JsonArray()
-		for (spec in module.settings) settingsJson.add(settingJson(state, spec))
+		for (spec in module.settings) {
+			if (spec.id != menuKey) settingsJson.add(settingJson(state, spec))
+		}
 		item.add("settings", settingsJson)
 		return item
 	}

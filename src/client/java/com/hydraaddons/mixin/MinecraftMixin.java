@@ -4,10 +4,13 @@ import com.hydraaddons.combat.AutoClickerService;
 import com.hydraaddons.gui.GuiController;
 import com.hydraaddons.gui.UiErrors;
 import com.hydraaddons.slayer.SlayerTracker;
+import com.hydraaddons.slayer.voidgloom.BeaconAssistService;
 import com.hydraaddons.slayer.voidgloom.SlayerAutoSwapService;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.sugar.Local;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -31,8 +34,16 @@ public class MinecraftMixin {
 	@Inject(method = "tick", at = @At("HEAD"))
 	private void hydraaddons_tick(CallbackInfo callback) {
 		Minecraft mc = (Minecraft) (Object) this;
-		AutoClickerService.INSTANCE.tick(mc);
-		GuiController.INSTANCE.tick();
+		try {
+			AutoClickerService.INSTANCE.tick(mc);
+		} catch (RuntimeException | LinkageError error) {
+			UiErrors.report("auto clicker tick", error);
+		}
+		try {
+			GuiController.INSTANCE.tick();
+		} catch (RuntimeException | LinkageError error) {
+			UiErrors.report("gui tick", error);
+		}
 	}
 
 	@Inject(method = "tick", at = @At("TAIL"))
@@ -48,28 +59,70 @@ public class MinecraftMixin {
 		target = "Lnet/minecraft/client/player/LocalPlayer;isUsingItem()Z", ordinal = 0))
 	private void hydraaddons_queueAttack(CallbackInfo callback) {
 		Minecraft mc = (Minecraft) (Object) this;
-		if (!SlayerAutoSwapService.INSTANCE.beforeAttack(mc)) AutoClickerService.INSTANCE.queueClick(mc);
+		boolean handled = false;
+		try {
+			handled = SlayerAutoSwapService.INSTANCE.beforeAttack(mc);
+		} catch (RuntimeException | LinkageError error) {
+			UiErrors.report("soulcry attack", error);
+		}
+		if (!handled) {
+			try {
+				handled = BeaconAssistService.INSTANCE.beforeAttack(mc);
+			} catch (RuntimeException | LinkageError error) {
+				UiErrors.report("beacon attack", error);
+			}
+		}
+		if (!handled) {
+			try {
+				AutoClickerService.INSTANCE.queueClick(mc);
+			} catch (RuntimeException | LinkageError error) {
+				UiErrors.report("auto clicker attack", error);
+			}
+		}
 	}
 
-	@Inject(method = "startUseItem", at = @At("RETURN"))
-	private void hydraaddons_itemUsed(CallbackInfo callback) {
-		SlayerAutoSwapService.INSTANCE.onUse((Minecraft) (Object) this);
+	@ModifyExpressionValue(method = "startUseItem", at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/client/multiplayer/MultiPlayerGameMode;useItemOn(Lnet/minecraft/client/player/LocalPlayer;Lnet/minecraft/world/InteractionHand;Lnet/minecraft/world/phys/BlockHitResult;)Lnet/minecraft/world/InteractionResult;"))
+	private InteractionResult hydraaddons_beaconBlockUse(InteractionResult result, @Local InteractionHand hand) {
+		Minecraft mc = (Minecraft) (Object) this;
+		try {
+			BeaconAssistService.INSTANCE.onUse(mc, hand, result, true);
+		} catch (RuntimeException | LinkageError error) {
+			UiErrors.report("beacon block use", error);
+		}
+		try {
+			SlayerAutoSwapService.INSTANCE.onUse(mc, hand, result, true);
+		} catch (RuntimeException | LinkageError error) {
+			UiErrors.report("soulcry block use", error);
+		}
+		return result;
+	}
+
+	@ModifyExpressionValue(method = "startUseItem", at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/client/multiplayer/MultiPlayerGameMode;useItem(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/InteractionResult;"))
+	private InteractionResult hydraaddons_beaconItemUse(InteractionResult result, @Local InteractionHand hand) {
+		Minecraft mc = (Minecraft) (Object) this;
+		try {
+			BeaconAssistService.INSTANCE.onUse(mc, hand, result, false);
+		} catch (RuntimeException | LinkageError error) {
+			UiErrors.report("beacon item use", error);
+		}
+		try {
+			SlayerAutoSwapService.INSTANCE.onUse(mc, hand, result, false);
+		} catch (RuntimeException | LinkageError error) {
+			UiErrors.report("soulcry item use", error);
+		}
+		return result;
 	}
 
 	@ModifyArg(method = "handleKeybinds", at = @At(value = "INVOKE",
 		target = "Lnet/minecraft/client/Minecraft;continueAttack(Z)V"))
 	private boolean hydraaddons_heldAttack(boolean held) {
-		return held && !AutoClickerService.INSTANCE.suppressHeldAttack((Minecraft) (Object) this);
-	}
-
-	@Inject(method = "setScreenAndShow", at = @At("HEAD"))
-	private void hydraaddons_closeOnScreen(Screen screen, CallbackInfo callback) {
-		if (screen == null) return;
 		try {
-			SlayerAutoSwapService.INSTANCE.cancelPending();
-			GuiController.INSTANCE.setOpen(false);
+			return held && !AutoClickerService.INSTANCE.suppressHeldAttack((Minecraft) (Object) this);
 		} catch (RuntimeException | LinkageError error) {
-			UiErrors.report("closeOnScreen", error);
+			UiErrors.report("held attack", error);
+			return held;
 		}
 	}
 }

@@ -31,6 +31,15 @@ class SoulcryPlan(
 		katana = -1
 	}
 
+	fun returnIfDue(now: Long, slot: Int, weaponAt: (Int) -> SlayerSwapWeapon?, select: (SlayerSwapRequest) -> Boolean): Boolean {
+		if (stage != Stage.RETURN || now < deadline) return false
+		if (slot == katana && weaponAt(slot) == SlayerSwapWeapon.ATOMSPLIT && weaponAt(bow) == SlayerSwapWeapon.TERMINATOR) {
+			select(SlayerSwapRequest(katana, bow, SlayerSwapWeapon.TERMINATOR))
+		}
+		cancel()
+		return true
+	}
+
 	fun step(
 		now: Long,
 		slot: Int,
@@ -61,7 +70,12 @@ class SoulcryPlan(
 		val cast = attacking && timer.ready(now)
 		if (cast) {
 			if (ticks-- > 0) return false
-			use()
+			try {
+				use()
+			} catch (error: Throwable) {
+				cancel()
+				throw error
+			}
 			timer.used(now)
 		}
 		if (bow >= 0) {
@@ -96,12 +110,12 @@ class SoulcryPlan(
 
 	companion object {
 		fun gaussian(range: IntRange): Int {
-			if (range.first == range.last) return range.first
+			if (range.first >= range.last) return range.first.coerceAtLeast(0)
 			var x: Double
 			do {
 				x = 0.5 + ThreadLocalRandom.current().nextGaussian() / 6.0
 			} while (x !in 0.0..1.0)
-			return range.first + (x * (range.last - range.first)).roundToInt()
+			return (range.first + (x * (range.last - range.first)).roundToInt()).coerceIn(range.first, range.last)
 		}
 	}
 }

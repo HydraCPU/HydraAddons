@@ -38,16 +38,41 @@ test {
 	workingDir layout.buildDirectory.get().asFile
 }
 
-def windows = System.getProperty("os.name").startsWith("Windows")
-def cmakeExecutable = System.getenv("CMAKE_EXE") ?: (windows && file("C:/Program Files/CMake/bin/cmake.exe").exists() ? "C:/Program Files/CMake/bin/cmake.exe" : "cmake")
-def vulkanSdkDir = (System.getenv("VULKAN_SDK") ?: (windows ? new File("C:/VulkanSDK").listFiles()?.findAll { it.isDirectory() }?.sort { it.name }?.last()?.absolutePath : null))?.replace('\\', '/')
-def javaHomeDir = (System.getenv("JAVA_HOME") ?: System.getProperty("java.home")).replace('\\', '/')
+def windows = providers.systemProperty("os.name").get().startsWith("Windows")
+def cmakeExecutable = providers.environmentVariable("CMAKE_EXE").orElse(
+	windows && file("C:/Program Files/CMake/bin/cmake.exe").exists() ? "C:/Program Files/CMake/bin/cmake.exe" : "cmake"
+).get()
+def detectedVulkanSdk = {
+	if (!windows) return null
+	def dirs = new File("C:/VulkanSDK").listFiles()?.findAll { it.isDirectory() }
+	if (!dirs) return null
+	dirs.sort { a, b ->
+		def pa = a.name.tokenize('.').collect { it.isInteger() ? it.toInteger() : 0 }
+		def pb = b.name.tokenize('.').collect { it.isInteger() ? it.toInteger() : 0 }
+		for (int i = 0; i < Math.max(pa.size(), pb.size()); i++) {
+			def cmp = (pa[i] ?: 0) <=> (pb[i] ?: 0)
+			if (cmp != 0) return cmp
+		}
+		a.name <=> b.name
+	}
+	dirs.last().absolutePath
+}()
+def vulkanSdkDir = providers.environmentVariable("VULKAN_SDK").orNull?.replace('\\', '/') ?: detectedVulkanSdk?.replace('\\', '/')
+def javaHomeDir = providers.environmentVariable("JAVA_HOME").orElse(providers.systemProperty("java.home")).get().replace('\\', '/')
 def nativeBuildDir = layout.buildDirectory.dir("native-build").get().asFile
 def nativeName = System.mapLibraryName("hydraaddons_native")
-def extraNative = providers.gradleProperty("extraNative").orNull
+def extraNativePath = providers.gradleProperty("extraNative").orNull
+def extraNative = extraNativePath ? file(extraNativePath) : null
+if (extraNativePath != null && (extraNative == null || !extraNative.isFile() || !extraNative.canRead())) {
+	throw new GradleException("-PextraNative must point to a readable native library file: ${extraNative ?: '<empty>'}")
+}
 
 tasks.register("configureNative", Exec) {
 	workingDir file("native")
+	inputs.file("native/CMakeLists.txt")
+	inputs.property("javaHome", javaHomeDir)
+	inputs.property("vulkanSdk", vulkanSdkDir ?: "")
+	outputs.file(layout.buildDirectory.file("native-build/CMakeCache.txt"))
 	commandLine cmakeExecutable, "-S", file("native").absolutePath, "-B", nativeBuildDir.absolutePath,
 		"-DJAVA_HOME=$javaHomeDir", "-DCMAKE_BUILD_TYPE=Release"
 	if (windows) args "-G", "Visual Studio 17 2022", "-A", "x64"
@@ -56,8 +81,10 @@ tasks.register("configureNative", Exec) {
 
 tasks.register("buildNative", Exec) {
 	dependsOn "configureNative"
+	inputs.files(fileTree("native") { exclude "build/**" })
+	outputs.file(layout.buildDirectory.file("native-build/bin/${nativeName}"))
 	commandLine cmakeExecutable, "--build", nativeBuildDir.absolutePath, "--config", "Release",
-		"--target", "hydraaddons_native", "--parallel", "4"
+		"--target", "hydraaddons_native", "--parallel"
 }
 
 processResources {
@@ -68,7 +95,8 @@ processResources {
 	from("${nativeBuildDir}/bin/${nativeName}") {
 		into "assets/hydraaddons/native"
 	}
-	if (extraNative) {
+	if (extraNative != null) {
+		inputs.file(extraNative)
 		from(extraNative) {
 			into "assets/hydraaddons/native"
 		}
@@ -97,18 +125,15 @@ tasks.withType(JavaCompile).configureEach {
 	it.options.release = 25
 }
 
+def archiveBaseName = project.archives_base_name
 jar {
-	def projectName = project.name
-	inputs.property "projectName", projectName
-}
-
-publishing {
-	publications {
-		create("mavenJava", MavenPublication) {
-			from components.java
-		}
+	from("LICENSE") {
+		rename { "${it}_${archiveBaseName}" }
 	}
-
-	repositories {
+	from("native/third_party/imgui/LICENSE.txt") {
+		rename { "LICENSE_imgui.txt" }
+	}
+	from("native/third_party/json/LICENSE.MIT") {
+		rename { "LICENSE_nlohmann_json.txt" }
 	}
 }

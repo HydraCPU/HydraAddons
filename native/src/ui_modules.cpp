@@ -18,6 +18,8 @@ static void drawSections(MenuFrame& frame, const CategoryUi& category, float& ca
 		if (over && frame.clickedLeft && !frame.clickConsumed) {
 			frame.state.search.reset();
 			frame.state.activeSection = section.id;
+			frame.state.modulesScroll = 0.0f;
+			frame.state.modulesScrollTarget = 0.0f;
 			frame.state.setPanel("");
 			frame.clickConsumed = true;
 		}
@@ -110,7 +112,7 @@ static ImU32 withAlpha(ImU32 color, float factor) {
 	return (color & ~IM_COL32_A_MASK) | (static_cast<ImU32>(alpha + 0.5f) << IM_COL32_A_SHIFT);
 }
 
-static float drawModuleBind(MenuFrame& frame, ModuleUi& module, ImVec2 toggleMin, bool visible) {
+static float drawModuleBind(MenuFrame& frame, ModuleUi& module, ImVec2 toggleMin, bool visible, bool inList) {
 	const bool listening = frame.state.captureModule == module.id && frame.state.captureSetting.empty();
 	const bool capturing = frame.state.bindVisual == module.id && frame.state.bindPhase > 0.0f;
 	const bool menu = !module.menuKey.empty();
@@ -126,11 +128,16 @@ static float drawModuleBind(MenuFrame& frame, ModuleUi& module, ImVec2 toggleMin
 	const ImVec2 min(right - width, toggleMin.y);
 	const ImVec2 max(right, toggleMin.y + 20.0f * frame.scale);
 	const ImVec2 center((min.x + max.x) * 0.5f, (min.y + max.y) * 0.5f);
-	const bool hovered = inRect(frame.mouse, min, max);
+	const bool hovered = inList && inRect(frame.mouse, min, max);
 	const float radius = 5.0f * frame.scale;
 	const float capture = capturing ? easeOutCubic(frame.state.bindPhase) : 0.0f;
 	const float base = 1.0f - capture;
-	const auto ink = withAlpha(hovered || listening ? frame.textWhite : frame.textMuted, base);
+	const bool conflict = !module.bindConflict.empty();
+	const auto ink = withAlpha(conflict ? rgba(255, 190, 108, 255 * frame.alpha)
+									  : (hovered || listening ? frame.textWhite : frame.textMuted), base);
+	if (hovered && conflict && !listening)
+		ImGui::SetTooltip("Minecraft uses this key for: %s\n%s", module.bindConflict.c_str(),
+						  menu ? "Open HydraAddons with /ha." : "This HydraAddons hotkey is paused.");
 	frame.drawList->AddRectFilled(min, max, rgba(255, 255, 255, (hovered ? 22 : 10) * frame.alpha), radius);
 	const float borderAlpha = listening ? capture : hasKey ? base : capture;
 	if (borderAlpha > 0.01f)
@@ -161,12 +168,12 @@ static float drawModuleBind(MenuFrame& frame, ModuleUi& module, ImVec2 toggleMin
 			drawBindIcon(frame, center, ink);
 		}
 	}
-	if (module.holdBind && !listening) {
+	if (module.supportsHoldBind && module.holdBind && !listening) {
 		const float y = max.y - 2.5f * frame.scale;
 		frame.drawList->AddLine(ImVec2(min.x + radius, y), ImVec2(max.x - radius, y), ink, frame.scale);
 	}
 	if (hovered && frame.clickedLeft && !frame.clickConsumed) {
-		if (!menu && ImGui::IsKeyDown(ImGuiKey_LeftShift)) {
+		if (module.supportsHoldBind && (ImGui::IsKeyDown(ImGuiKey_LeftShift) || ImGui::IsKeyDown(ImGuiKey_RightShift))) {
 			frame.state.setModuleBinding(module, module.bindKey, !module.holdBind);
 		} else {
 			frame.state.captureModule = module.id;
@@ -176,9 +183,10 @@ static float drawModuleBind(MenuFrame& frame, ModuleUi& module, ImVec2 toggleMin
 	return min.x;
 }
 
-static void drawCard(MenuFrame& frame, ModuleUi& module, ImVec2 cardMin, float cardW, float cardH) {
+static void drawCard(MenuFrame& frame, ModuleUi& module, ImVec2 cardMin, float cardW, float cardH, float listTop, float listBottom) {
 	const ImVec2 cardMax(cardMin.x + cardW, cardMin.y + cardH);
-	const bool hovered = inRect(frame.mouse, cardMin, cardMax);
+	const bool inList = frame.mouse.y >= listTop && frame.mouse.y < listBottom;
+	const bool hovered = inList && inRect(frame.mouse, cardMin, cardMax);
 	const bool selected = frame.state.openModule == module.id;
 	if (hovered && frame.clickedMiddle && !frame.clickConsumed && module.canBind()) {
 		frame.state.captureModule = module.id;
@@ -201,15 +209,20 @@ static void drawCard(MenuFrame& frame, ModuleUi& module, ImVec2 cardMin, float c
 							8.0f * frame.scale, 1.0f, 0);
 	const float labelX = cardMin.x + 14.0f * frame.scale;
 	const ImVec2 toggleMin(cardMax.x - 50.0f * frame.scale, cardMin.y + 18.0f * frame.scale);
-	const float labelEnd = drawModuleBind(frame, module, toggleMin, hovered || selected) - 6.0f * frame.scale;
+	const float labelEnd = drawModuleBind(frame, module, toggleMin, hovered || selected, inList) - 6.0f * frame.scale;
 	frame.drawList->PushClipRect(cardMin, ImVec2(labelEnd, cardMax.y - 3.0f * frame.scale),
 								 true);
 	const int firstLabelVertex = frame.drawList->VtxBuffer.Size;
 	frame.drawList->AddText(frame.semibold, 12.5f * frame.scale, ImVec2(labelX, cardMin.y + 10.0f * frame.scale),
 							frame.textWhite, module.name.c_str());
+	const std::string warning = module.bindConflict.empty() ? "" :
+		"Minecraft: " + module.bindConflict + (module.menuKey.empty() ? "" : " (/ha)");
+	const auto descriptionColor = warning.empty() ?
+		mixColor(frame.textMuted, rgba(255, 255, 255, 175 * frame.alpha), hoverAnim) :
+		rgba(255, 190, 108, 216 * frame.alpha);
 	frame.drawList->AddText(frame.regular, 10.5f * frame.scale, ImVec2(labelX, cardMin.y + 29.0f * frame.scale),
-							mixColor(frame.textMuted, rgba(255, 255, 255, 175 * frame.alpha), hoverAnim),
-							module.description.c_str(), nullptr, labelEnd - labelX);
+							descriptionColor, warning.empty() ? module.description.c_str() : warning.c_str(),
+							nullptr, labelEnd - labelX);
 	centerTextBlock(frame.drawList, firstLabelVertex, (cardMin.y + cardMax.y) * 0.5f);
 	frame.drawList->PopClipRect();
 
@@ -217,7 +230,7 @@ static void drawCard(MenuFrame& frame, ModuleUi& module, ImVec2 cardMin, float c
 		drawIcon(frame.drawList, "sliders", ImVec2(cardMax.x - 32.0f * frame.scale, cardMin.y + cardH * 0.5f),
 				 15.0f * frame.scale, mixColor(frame.textMuted, frame.textWhite, hoverAnim), 1.4f * frame.scale);
 	} else if (!module.settingsOnly) {
-		const bool overToggle = inRect(frame.mouse, toggleMin,
+		const bool overToggle = inList && inRect(frame.mouse, toggleMin,
 									   ImVec2(toggleMin.x + 36.0f * frame.scale, toggleMin.y + 20.0f * frame.scale));
 		const float toggleHover =
 			frame.state.anim("togglehover|" + module.id, overToggle ? 1.0f : 0.0f, kAnimFast, frame.deltaTime);
@@ -274,15 +287,40 @@ void drawModules(MenuFrame& frame, const PanelLayout& panel) {
 	const float cardH = 56.0f * frame.scale;
 	const float rowStep = 64.0f * frame.scale;
 	const float cardsTop = frame.dividerY + 14.0f * frame.scale;
+	const float cardsBottom = frame.winMax.y - 14.0f * frame.scale;
+	const float listHeight = std::max(1.0f, cardsBottom - cardsTop);
+	const float totalHeight = visibleCount > 0 ? (visibleCount - 1) * rowStep + cardH + 6.0f * frame.scale : 0.0f;
+	if (inRect(frame.mouse, ImVec2(contentX, cardsTop), ImVec2(contentX + contentW, cardsBottom)) &&
+		frame.io.MouseWheel != 0.0f) {
+		frame.state.modulesScrollTarget -= frame.io.MouseWheel * 50.0f * frame.scale;
+	}
+	const float maxScroll = std::max(0.0f, totalHeight - listHeight);
+	frame.state.modulesScrollTarget = std::clamp(frame.state.modulesScrollTarget, 0.0f, maxScroll);
+	frame.state.modulesScroll +=
+		(frame.state.modulesScrollTarget - frame.state.modulesScroll) * (1.0f - std::exp(-18.0f * frame.deltaTime));
 	if ((searching || section) && visibleCount == 0) {
 		frame.drawList->AddText(frame.regular, 12.0f * frame.scale, ImVec2(contentX, cardsTop + 6.0f * frame.scale),
 								frame.textMuted, searching ? "No matching modules" : "No modules yet");
 	}
-	float cardY = cardsTop;
+	frame.drawList->PushClipRect(ImVec2(contentX - 2.0f * frame.scale, cardsTop), ImVec2(contentX + contentW + 2.0f * frame.scale, cardsBottom), true);
+	float cardY = cardsTop - frame.state.modulesScroll;
 	for (auto& module : frame.state.modules) {
 		if (!frame.state.matchesSection(module)) continue;
-		drawCard(frame, module, ImVec2(contentX, cardY), contentW, cardH);
+		if (cardY + cardH >= cardsTop && cardY <= cardsBottom) {
+			drawCard(frame, module, ImVec2(contentX, cardY), contentW, cardH, cardsTop, cardsBottom);
+		}
 		cardY += rowStep;
+	}
+	frame.drawList->PopClipRect();
+	if (maxScroll > 0.5f && totalHeight > 0.0f) {
+		const float trackX = contentX + contentW + 8.0f * frame.scale;
+		const float trackH = listHeight;
+		const float thumbH = std::min(trackH, std::max(24.0f * frame.scale, trackH * (listHeight / totalHeight)));
+		const float thumbY = cardsTop + (trackH - thumbH) * std::clamp(frame.state.modulesScroll / maxScroll, 0.0f, 1.0f);
+		frame.drawList->AddRectFilled(ImVec2(trackX, cardsTop), ImVec2(trackX + 3.0f * frame.scale, cardsBottom),
+									  rgba(255, 255, 255, 18 * frame.alpha), 2.0f * frame.scale);
+		frame.drawList->AddRectFilled(ImVec2(trackX, thumbY), ImVec2(trackX + 3.0f * frame.scale, thumbY + thumbH),
+									  rgba(255, 255, 255, 120 * frame.alpha), 2.0f * frame.scale);
 	}
 }
 

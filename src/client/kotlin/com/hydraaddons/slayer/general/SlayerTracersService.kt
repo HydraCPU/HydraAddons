@@ -1,27 +1,24 @@
 package com.hydraaddons.slayer.general
 
-import com.hydraaddons.module.ModuleRegistry
+import com.hydraaddons.ModuleRegistry
 import com.hydraaddons.slayer.SlayerTracker
 import net.fabricmc.fabric.api.client.rendering.v1.RenderStateDataKey
 import net.minecraft.client.Camera
-import net.minecraft.client.renderer.LevelRenderer
 import net.minecraft.client.renderer.entity.state.EntityRenderState
-import net.minecraft.client.renderer.state.GameRenderState
 import net.minecraft.client.renderer.state.level.LevelRenderState
 import net.minecraft.gizmos.Gizmos
 import net.minecraft.world.entity.Entity
-import net.minecraft.world.level.ClipContext
-import net.minecraft.world.phys.HitResult
 import net.minecraft.world.phys.Vec3
-import org.joml.Matrix4fc
+import net.minecraft.world.phys.shapes.CollisionContext
 
 object SlayerTracersService {
 	private const val LINE_COLOR = 0xD9FFFFFF.toInt()
 	private const val LINE_WIDTH = 1.5f
 	private val state = requireNotNull(ModuleRegistry.state(SlayerTracersModule.ID))
 	private val frameTargets = RenderStateDataKey.create<MutableList<Vec3>> { "hydraaddons:slayer_tracers" }
+	private val selectionCache = SlayerTracerSelectionCache(state)
 
-	fun selection(): SlayerTracerSelection? = SlayerTracersModule.selection(state)
+	fun selection(): SlayerTracerSelection? = selectionCache.selection(ModuleRegistry.version)
 
 	fun collect(frame: LevelRenderState, camera: Camera, entity: Entity, rendered: EntityRenderState) {
 		if (!state.enabled) return
@@ -43,22 +40,16 @@ object SlayerTracersService {
 		val fog = frame.cameraRenderState.fogData
 		val fogEnd = minOf(fog.environmentalEnd, fog.renderDistanceEnd).toDouble()
 		if (fogEnd > 0.0 && origin.distanceToSqr(point) >= fogEnd * fogEnd) return false
-		val ray = ClipContext(origin, point, ClipContext.Block.COLLIDER, ClipContext.Fluid.ANY, cameraEntity)
-		return cameraEntity.level().clip(ray).type == HitResult.Type.MISS
+		return SlayerTracerOcclusion.clearPath(cameraEntity.level(), origin, point, CollisionContext.of(cameraEntity))
 	}
 
-	fun emit(renderer: LevelRenderer, frame: GameRenderState, projection: Matrix4fc) {
-		if (!state.enabled || frame.guiRenderState.isHudHidden) return
-		val targets = frame.levelRenderState.getData(frameTargets) ?: return
-		val camera = frame.levelRenderState.cameraRenderState
-		if (!camera.initialized) return
-		val transform = SlayerTracerProjection(camera.pos, projection, camera.viewRotationMatrix)
-		val start = transform.centerStart() ?: return
-		renderer.collectPerFrameRenderThreadGizmos().use {
-			for (target in targets) {
-				if (transform.contains(target) && start.distanceToSqr(target) > 1e-8) {
-					Gizmos.line(start, target, LINE_COLOR, LINE_WIDTH)
-				}
+	internal fun targets(frame: LevelRenderState): List<Vec3> =
+		if (state.enabled) frame.getData(frameTargets).orEmpty() else emptyList()
+
+	internal fun emit(targets: List<Vec3>, transform: SlayerTracerProjection, start: Vec3) {
+		for (target in targets) {
+			if (transform.contains(target) && start.distanceToSqr(target) > 1e-8) {
+				Gizmos.line(start, target, LINE_COLOR, LINE_WIDTH)
 			}
 		}
 	}

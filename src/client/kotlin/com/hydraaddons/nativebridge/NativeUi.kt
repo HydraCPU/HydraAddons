@@ -14,7 +14,8 @@ object NativeUi {
 
 	fun isAvailable(): Boolean = initialized && !failed && surfaceReady
 
-	private var lastPanel: String? = null
+	@Volatile private var lastPanel: String? = null
+	@Volatile private var lastInvalidSchema: String? = null
 
 	private inline fun <T> guarded(operation: String, fallback: T, action: () -> T): T {
 		try {
@@ -51,23 +52,45 @@ object NativeUi {
 	@Synchronized
 	fun shutdown() {
 		if (!initialized) return
+		runTeardown("shutdown") { shutdownNative() }
 		initialized = false
 		lastPanel = null
-		guarded("shutdown", Unit) { shutdownNative() }
+		lastInvalidSchema = null
 		surfaceReady = true
 	}
 
 	fun syncPanel(json: String) {
-		if (lastPanel === json || !isAvailable()) return
-		guarded("HUD sync", Unit) {
+		if (lastPanel == json || !isAvailable()) return
+		try {
 			setPanelNative(json)
 			lastPanel = json
+		} catch (error: IllegalArgumentException) {
+			lastPanel = json
+			LOGGER.warn("Ignoring invalid HUD panel payload", error)
+		} catch (error: Exception) {
+			disable("HUD sync", error)
+		} catch (error: LinkageError) {
+			disable("HUD sync", error)
 		}
 	}
 
-	fun syncSchema(json: String): Boolean = isAvailable() && guarded("schema sync", false) {
-		setSchema(json)
-		true
+	fun syncSchema(json: String): Boolean {
+		if (!isAvailable() || json == lastInvalidSchema) return false
+		return try {
+			setSchema(json)
+			lastInvalidSchema = null
+			true
+		} catch (error: IllegalArgumentException) {
+			lastInvalidSchema = json
+			LOGGER.warn("Ignoring invalid menu schema payload", error)
+			false
+		} catch (error: Exception) {
+			disable("schema sync", error)
+			false
+		} catch (error: LinkageError) {
+			disable("schema sync", error)
+			false
+		}
 	}
 
 	fun renderOpenGlFrame(width: Int, height: Int, mouseX: Float, mouseY: Float, text: String?, alpha: Float): String {
@@ -115,7 +138,21 @@ object NativeUi {
 	}
 
 	fun invalidateSwapchain() {
-		if (initialized) guarded("swapchain invalidation", Unit) { invalidateSwapchainNative() }
+		if (initialized) runTeardown("swapchain invalidation") { invalidateSwapchainNative() }
+	}
+
+	// Unlike ordinary UI work, teardown must fail the parent Vulkan operation
+	// when native resources could not be retired. Keep initialized so cleanup can retry.
+	private inline fun runTeardown(operation: String, action: () -> Unit) {
+		try {
+			action()
+		} catch (error: RuntimeException) {
+			disable(operation, error)
+			throw error
+		} catch (error: LinkageError) {
+			disable(operation, error)
+			throw error
+		}
 	}
 
 	private external fun initNative(instance: Long, physicalDevice: Long, device: Long, queueFamily: Int, queue: Long, fontDir: String)

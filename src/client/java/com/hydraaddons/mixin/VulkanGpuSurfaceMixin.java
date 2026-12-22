@@ -44,11 +44,16 @@ public abstract class VulkanGpuSurfaceMixin {
 		shift = At.Shift.AFTER))
 	private void hydraaddons_configureUsage(GpuSurface.Configuration configuration, CallbackInfo callback,
 		@Local VkSurfaceCapabilitiesKHR capabilities, @Local VkSwapchainCreateInfoKHR info) {
-		NativeUi.INSTANCE.configureSwapchain(info, capabilities.supportedUsageFlags());
+		try {
+			NativeUi.INSTANCE.configureSwapchain(info, capabilities.supportedUsageFlags());
+		} catch (RuntimeException | LinkageError error) {
+			UiErrors.report("configureSwapchain", error);
+		}
 	}
 
 	@Inject(method = "destroySwapchain", at = @At("HEAD"))
 	private void hydraaddons_invalidateSwapchain(CallbackInfo callback) {
+		// If Hydra's children could not be retired, do not reach vkDestroySwapchainKHR.
 		NativeUi.INSTANCE.invalidateSwapchain();
 	}
 }

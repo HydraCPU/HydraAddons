@@ -13,7 +13,7 @@ object BossCountCommand {
 		count.then(argument("edit", StringArgumentType.greedyString())
 			.suggests { _, builder ->
 				for (option in listOf("add ", "add count ", "add goal ", "subtract ", "subtract goal ", "remove ", "clear")) {
-					if (option.startsWith(builder.remaining)) builder.suggest(option)
+					if (option.startsWith(builder.remaining, ignoreCase = true)) builder.suggest(option)
 				}
 				builder.buildFuture()
 			}

@@ -1,8 +1,11 @@
 package com.hydraaddons.slayer.tarantula
 
-import com.hydraaddons.module.ModuleRegistry
+import com.hydraaddons.ModuleRegistry
+import com.hydraaddons.slayer.SlayerLabelLocation
+import com.hydraaddons.slayer.SlayerLabelStand
+import com.hydraaddons.slayer.SlayerOwnerLookup
 import com.hydraaddons.slayer.SlayerTracker
-import com.hydraaddons.slayer.general.SlayerFocusService
+import com.hydraaddons.slayer.SlayerEncounterService
 import com.hydraaddons.slayer.general.toGizmoStyle
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.player.LocalPlayer
@@ -30,33 +33,57 @@ object CocoonEspService {
 	fun tick(level: ClientLevel, player: LocalPlayer) {
 		if (!state.enabled) return clear()
 		val ownOnly = state.int(CocoonEspModule.TARGET) == CocoonEspModule.TARGET_OWN
-		val encounter = if (ownOnly) SlayerFocusService.tarantulaEncounter() ?: return clear() else null
-		if (!schedule.due(encounter, boxes.isNotEmpty())) return
+		val encounter = if (ownOnly) SlayerEncounterService.tarantula() ?: return clear() else null
+		val hadBoxes = boxes.isNotEmpty()
+		if (!schedule.due(encounter, hadBoxes)) return
 
 		val area = player.boundingBox.inflate(CocoonDetector.SCAN_RADIUS)
-		val detected = detect(level, area)
-		boxes = if (ownOnly && detected.isNotEmpty()) {
-			filterOwned(level, area, player.gameProfile.name(), detected)
-		} else detected
-	}
-
-	private fun detect(level: ClientLevel, area: AABB): List<AABB> {
 		val stands = level.getEntitiesOfClass(ArmorStand::class.java, area) { it.isAlive }
-		val labels = stands.asSequence().mapNotNull { stand ->
-			val text = stand.customName?.string ?: return@mapNotNull null
-			if (!CocoonDetector.couldBeLabel(text)) return@mapNotNull null
-			CocoonLabel(stand.position(), text, !stand.getItemBySlot(EquipmentSlot.HEAD).isEmpty)
-		}
-		val parts = stands.asSequence().filter { !it.getItemBySlot(EquipmentSlot.HEAD).isEmpty }
-			.map { CocoonPart(it.position(), it.bbHeight.toDouble()) }
-		return CocoonDetector.detect(labels.asIterable(), parts.asIterable())
+		val detected = detect(stands)
+		boxes = if (ownOnly && detected.isNotEmpty()) {
+			filterOwned(level, area, player.gameProfile.name(), detected, stands)
+		} else detected
+		if (ownOnly && hadBoxes && detected.isNotEmpty() && boxes.isEmpty()) schedule.clear()
 	}
 
-	private fun filterOwned(level: ClientLevel, area: AABB, playerName: String, detected: List<AABB>): List<AABB> {
+	private fun detect(stands: List<ArmorStand>): List<AABB> {
+		val labels = mutableListOf<CocoonLabel>()
+		val parts = mutableListOf<CocoonPart>()
+		for (stand in stands) {
+			val hasHead = !stand.getItemBySlot(EquipmentSlot.HEAD).isEmpty
+			if (hasHead) parts.add(CocoonPart(stand.position(), stand.bbHeight.toDouble()))
+			val text = stand.customName?.string ?: continue
+			if (CocoonDetector.couldBeLabel(text)) labels.add(CocoonLabel(stand.position(), text, hasHead))
+		}
+		return CocoonDetector.detect(labels, parts)
+	}
+
+	private fun filterOwned(
+		level: ClientLevel,
+		area: AABB,
+		playerName: String,
+		detected: List<AABB>,
+		stands: List<ArmorStand>,
+	): List<AABB> {
+		val cached = lazy(LazyThreadSafetyMode.NONE) {
+			stands.mapNotNull { stand ->
+				stand.customName?.string?.let {
+					SlayerLabelStand.from(SlayerLabelLocation(stand.id, stand.position(), stand.boundingBox), it)
+				}
+			}
+		}
+		val ownership = SlayerOwnerLookup(area) { queryArea ->
+			if (queryArea == area) cached.value
+			else level.getEntitiesOfClass(ArmorStand::class.java, queryArea).mapNotNull { stand ->
+				stand.takeIf { it.isAlive }?.customName?.string?.let {
+					SlayerLabelStand.from(SlayerLabelLocation(stand.id, stand.position(), stand.boundingBox), it)
+				}
+			}
+		}
 		var ownBoss: Vec3? = null
 		val foreignBosses = mutableListOf<Vec3>()
 		for (spider in level.getEntitiesOfClass(Spider::class.java, area) { it.isAlive }) {
-			val target = SlayerTracker.ownedBoss(level, spider) ?: continue
+			val target = SlayerTracker.ownedBoss(level, spider, ownership) ?: continue
 			if (target.bossName !in TARANTULA_BOSSES) continue
 			if (!target.ownershipAmbiguous && target.owner.equals(playerName, ignoreCase = true)) {
 				if (ownBoss != null) return emptyList()

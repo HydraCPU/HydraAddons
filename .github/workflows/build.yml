@@ -8,39 +8,6 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-linux:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '25'
-
-      - name: Install Linux native dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y cmake g++ libvulkan-dev libgl1-mesa-dev
-
-      - name: Make gradlew executable
-        run: chmod +x gradlew
-
-      - name: Build
-        run: ./gradlew build --no-parallel --max-workers=1
-
-      - name: Verify native library inside JAR
-        run: |
-          JAR=$(ls build/libs/hydraaddons-*.jar | grep -v -- '-sources\.jar$' | head -n 1)
-          jar tf "$JAR" | grep -q 'assets/hydraaddons/native/libhydraaddons_native\.so'
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: hydraaddons-ubuntu-latest
-          path: |
-            build/libs/hydraaddons-*.jar
-            !build/libs/*-sources.jar
-
   build-windows:
     runs-on: windows-2022
     steps:
@@ -75,6 +42,51 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: hydraaddons-windows-2022
+          path: |
+            build/libs/hydraaddons-*.jar
+            !build/libs/*-sources.jar
+
+  build-universal:
+    needs: [ build-windows ]
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Install Linux native dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake g++ libvulkan-dev libgl1-mesa-dev unzip
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: hydraaddons-windows-2022
+          path: windows-artifact
+
+      - name: Extract Windows native DLL
+        run: |
+          WIN_JAR=$(ls windows-artifact/hydraaddons-*.jar | head -n 1)
+          unzip -j "$WIN_JAR" 'assets/hydraaddons/native/hydraaddons_native.dll' -d windows-artifact
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      - name: Build universal JAR
+        run: ./gradlew build --no-parallel --max-workers=1 -PextraNative="$PWD/windows-artifact/hydraaddons_native.dll"
+
+      - name: Verify both native libraries inside JAR
+        run: |
+          JAR=$(ls build/libs/hydraaddons-*.jar | grep -v -- '-sources\.jar$' | head -n 1)
+          jar tf "$JAR" | grep -q 'assets/hydraaddons/native/libhydraaddons_native\.so'
+          jar tf "$JAR" | grep -q 'assets/hydraaddons/native/hydraaddons_native\.dll'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hydraaddons-universal
           path: |
             build/libs/hydraaddons-*.jar
             !build/libs/*-sources.jar

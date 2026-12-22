@@ -72,6 +72,7 @@ constexpr int NUM_LOCK = 282;
 constexpr int PRINT_SCREEN = 283;
 constexpr int PAUSE = 284;
 constexpr int F1 = 290;
+constexpr int F24 = 313;
 constexpr int F25 = 314;
 constexpr int KP_0 = 320;
 constexpr int KP_9 = 329;

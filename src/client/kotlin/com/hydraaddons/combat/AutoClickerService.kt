@@ -1,11 +1,13 @@
 package com.hydraaddons.combat
 
+import com.hydraaddons.util.skyBlockItemId
 import com.hydraaddons.combat.AutoClickerModule as Clicker
 import com.hydraaddons.gui.GuiController
 import com.hydraaddons.gui.MouseBinding
 import com.hydraaddons.mixin.KeyMappingAccessor
 import com.hydraaddons.mixin.MinecraftInvoker
-import com.hydraaddons.module.ModuleRegistry
+import com.hydraaddons.ModuleRegistry
+import com.hydraaddons.slayer.voidgloom.SlayerAutoSwapService
 import com.mojang.blaze3d.platform.InputConstants
 import net.minecraft.client.Minecraft
 import net.minecraft.client.input.KeyEvent
@@ -79,15 +81,21 @@ object AutoClickerService {
 		}
 	}
 
-	fun isActive(mc: Minecraft): Boolean =
-		schedule.active && player === mc.player && level === mc.level && canRun(mc) &&
-			(heldKey == null || mc.options.keyAttack.isDown)
+	private fun isPaused() = SlayerAutoSwapService.isHealing
+
+	fun isActive(mc: Minecraft, allowAnyWeapon: Boolean = false): Boolean =
+		schedule.active && !isPaused() && player === mc.player && level === mc.level && canRun(mc) &&
+			(heldKey == null || mc.options.keyAttack.isDown) && canRepeat(mc, allowAnyWeapon)
 
 	fun queueClick(mc: Minecraft) {
 		if (!schedule.active) return
 		tick(mc)
+		if (!schedule.active || isPaused()) return
 		val now = System.nanoTime()
 		if (!schedule.due(now)) return
+		val local = mc.player ?: return
+		val mode = mc.gameMode ?: return
+		if (local.isUsingItem || mode.isDestroying || !Clicker.allowsItem(itemId(local), state.bool(Clicker.TERMINATOR))) return
 		(mc as MinecraftInvoker).hydraaddons_pick(1.0f)
 		if (!canRepeat(mc)) return
 		val attack = mc.options.keyAttack as KeyMappingAccessor
@@ -97,7 +105,7 @@ object AutoClickerService {
 		repeating = heldKey != null
 	}
 
-	fun suppressHeldAttack(mc: Minecraft) = repeating && canRepeat(mc)
+	fun suppressHeldAttack(mc: Minecraft) = (schedule.active && isPaused()) || (repeating && canRepeat(mc))
 
 	private fun canRun(mc: Minecraft): Boolean {
 		val local = mc.player ?: return false
@@ -106,19 +114,25 @@ object AutoClickerService {
 			mc.isWindowActive && !mc.isPaused && mc.mouseHandler.isMouseGrabbed && !mc.options.keyAttack.isUnbound
 	}
 
-	private fun canRepeat(mc: Minecraft): Boolean {
-		val local = mc.player ?: return false
-		val mode = mc.gameMode ?: return false
-		val hit = mc.hitResult ?: return false
+	private fun itemId(local: LocalPlayer): String {
 		val data = local.mainHandItem.get(DataComponents.CUSTOM_DATA)
 		if (lastData !== data) {
 			lastData = data
-			val tag = data?.copyTag()
-			lastId = tag?.getCompound("ExtraAttributes")?.flatMap { it.getString("id") }
-				?.orElseGet { tag.getStringOr("id", "") }.orEmpty()
+			lastId = skyBlockItemId(data).orEmpty()
 		}
-		return Clicker.canRepeat(hit.type != HitResult.Type.BLOCK, local.isUsingItem, mode.isDestroying,
-			lastId, state.bool(Clicker.TERMINATOR))
+		return lastId
+	}
+
+	private fun canRepeat(mc: Minecraft, allowAnyWeapon: Boolean = false): Boolean {
+		val local = mc.player ?: return false
+		val mode = mc.gameMode ?: return false
+		val hit = mc.hitResult ?: return false
+		return if (allowAnyWeapon) {
+			hit.type != HitResult.Type.BLOCK && !local.isUsingItem && !mode.isDestroying
+		} else {
+			Clicker.canRepeat(hit.type != HitResult.Type.BLOCK, local.isUsingItem, mode.isDestroying,
+				itemId(local), state.bool(Clicker.TERMINATOR))
+		}
 	}
 
 	fun stop() {

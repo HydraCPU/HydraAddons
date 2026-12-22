@@ -1,6 +1,6 @@
 package com.hydraaddons.slayer.general.info
 
-import com.hydraaddons.gui.HudPosition
+import com.hydraaddons.module.HudPosition
 import com.hydraaddons.module.Category
 import com.hydraaddons.module.GenericModule
 import com.hydraaddons.module.SettingSpec

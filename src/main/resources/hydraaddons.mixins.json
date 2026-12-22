@@ -8,6 +8,7 @@
 		"GameRendererMixin",
 		"GlDeviceMixin",
 		"GlSurfaceMixin",
+		"GuiMixin",
 		"HudMixin",
 		"HumanoidArmorLayerMixin",
 		"KeyboardHandlerMixin",

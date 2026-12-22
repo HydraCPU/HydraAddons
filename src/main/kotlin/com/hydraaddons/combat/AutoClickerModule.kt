@@ -36,5 +36,5 @@ object AutoClickerModule {
 
 	fun allowsItem(id: String, terminatorOnly: Boolean): Boolean =
 		!id.equals("DUNGEONBREAKER", ignoreCase = true) &&
-			(!terminatorOnly || id.equals("TERMINATOR", ignoreCase = true))
+			(!terminatorOnly || id.equals("TERMINATOR", ignoreCase = true) || id.equals("STARRED_TERMINATOR", ignoreCase = true))
 }

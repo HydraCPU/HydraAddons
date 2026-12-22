@@ -8,9 +8,11 @@ import com.hydraaddons.slayer.general.SlayerMechanics
 import com.hydraaddons.slayer.general.SlayerTracersService
 import com.hydraaddons.slayer.general.SlayerVisibilityPolicy
 import com.hydraaddons.slayer.tarantula.CocoonEspService
-import com.hydraaddons.slayer.voidgloom.BeaconEspService
+import com.hydraaddons.slayer.voidgloom.BeaconTracker
+import com.hydraaddons.slayer.voidgloom.GuardianBeam
 import com.hydraaddons.slayer.voidgloom.SlayerAutoSwapService
 import com.hydraaddons.slayer.voidgloom.VoidgloomCandidates
+import com.hydraaddons.slayer.voidgloom.VoidgloomLaser
 import com.hydraaddons.slayer.voidgloom.VoidgloomNametag
 import com.hydraaddons.slayer.wolf.SlayerWolves
 import net.minecraft.client.Minecraft
@@ -25,20 +27,22 @@ import net.minecraft.world.entity.monster.EnderMan
 import net.minecraft.world.entity.monster.Guardian
 import net.minecraft.world.entity.monster.skeleton.WitherSkeleton
 import net.minecraft.world.entity.monster.zombie.ZombifiedPiglin
+import net.minecraft.world.phys.AABB
 import java.util.UUID
-import kotlin.math.sqrt
 
 object SlayerTracker {
+	private const val OWNER_SCAN_MARGIN = 16.0
 	private val empty = SlayerSnapshot()
 	@Volatile var snapshot = empty
 		private set
 
 	fun clear() {
 		snapshot = empty
+		SlayerEncounterService.clear()
 		SlayerFocusService.clear()
 		SlayerAlertsService.clear()
 		SlayerAutoSwapService.clear()
-		BeaconEspService.clear()
+		BeaconTracker.clear()
 		CocoonEspService.clear()
 	}
 
@@ -47,7 +51,7 @@ object SlayerTracker {
 		val level = mc.level ?: return clear()
 		val player = mc.player ?: return clear()
 		if (!player.isAlive) return clear()
-		BeaconEspService.tick(level, player)
+		BeaconTracker.tick(level, player)
 		CocoonEspService.tick(level, player)
 		val focus = SlayerFocusService.beginTick()
 		val esp = SlayerEspService.settings()
@@ -57,6 +61,7 @@ object SlayerTracker {
 			SlayerAutoSwapService.tick(mc, null, null)
 			return
 		}
+		val ownership = ownerLabels(level, player.boundingBox.inflate(SlayerVisibilityPolicy.RADIUS + OWNER_SCAN_MARGIN))
 		val playerName = player.gameProfile.name()
 		val wolves = focus?.wolves
 		wolves?.retain { level.getEntity(it)?.isAlive == true }
@@ -64,13 +69,20 @@ object SlayerTracker {
 		val tracerTargets = mutableMapOf<Int, UUID>()
 		val roles = mutableMapOf<Int, SlayerRole>()
 		val nearby = mutableListOf<SlayerTarget>()
-		val candidates = swapEncounter?.let { VoidgloomCandidates(playerName, SlayerAutoSwapService.trackedBoss) }
+		val candidates = swapEncounter?.let {
+			VoidgloomCandidates(playerName, SlayerAutoSwapService.trackedBoss, SlayerAutoSwapService.allowsOtherBosses())
+		}
+		val beams = if (swapEncounter != null) mutableListOf<GuardianBeam>() else null
 		for (mob in level.entitiesForRendering()) {
 			if (mob !is LivingEntity || (mob !is Mob && mob !is RemotePlayer)) continue
 			if (!mob.isAlive) continue
 			if (focus != null) trackMechanic(focus, mob)
+			if (beams != null && mob is Guardian && mob.hasActiveAttackTarget()) {
+				beams.add(GuardianBeam(mob.rootVehicle.id, mob.activeAttackTarget?.rootVehicle?.id, mob.x, mob.y, mob.z))
+			}
 			val swapEnderman = swapEncounter != null && mob is EnderMan
-			val inSlayerRange = (focus != null || swapEnderman) && mob.distanceToSqr(player) <= SlayerVisibilityPolicy.RADIUS_SQUARED
+			val distanceSq = if (focus != null || swapEnderman) mob.distanceToSqr(player) else Double.POSITIVE_INFINITY
+			val inSlayerRange = distanceSq <= SlayerVisibilityPolicy.RADIUS_SQUARED
 			val inFocusRange = focus != null && inSlayerRange
 			val inSwapRange = swapEnderman && inSlayerRange
 			if (!inFocusRange && !inSwapRange && esp == null && tracers == null) continue
@@ -85,12 +97,13 @@ object SlayerTracker {
 			if (tracers?.includes(target) == true) tracerTargets[mob.id] = mob.uuid
 			val wolfMemory = wolves?.takeIf { mob is Wolf }
 			val needsOwner = inFocusRange || (inSwapRange && target.bossName == VoidgloomNametag.BOSS_NAME)
-			val focusTarget = if (needsOwner) resolveOwnership(level, mob, target, wolfMemory) else target
-			if (inSwapRange) candidates?.add(mob.uuid, focusTarget)
+			val focusTarget = if (needsOwner) resolveOwnership(level, mob, target, wolfMemory, ownership) else target
+			if (inSwapRange) candidates?.add(mob.uuid, focusTarget, distanceSq)
 			if (!inFocusRange) continue
 			val focusRole = updateFocusRole(level, mob, focusTarget, wolfMemory, playerName)
 			if (focusRole == SlayerRole.OTHER && focusTarget.role == SlayerRole.OTHER) continue
 			for (offset in 0..focusTarget.standCount) roles[mob.id + offset] = focusRole
+			if (mob.rootVehicle !== mob) roles.putIfAbsent(mob.rootVehicle.id, focusRole)
 			focusTarget.ownerStandId?.let { roles[it] = focusRole }
 			if (focusTarget.role == SlayerRole.BOSS) nearby.add(focusTarget)
 		}
@@ -98,7 +111,14 @@ object SlayerTracker {
 			SlayerFocusService.hidden(level, player, roles, nearby, focus)
 		} else emptySet()
 		snapshot = SlayerSnapshot(targets = targets, hidden = hidden, tracerTargets = tracerTargets)
-		SlayerAutoSwapService.tick(mc, swapEncounter, candidates?.selected, candidates?.missingOwner)
+		val selectedUuid = candidates?.selected?.uuid ?: candidates?.missingOwner
+		val laserActive = if (selectedUuid != null && !beams.isNullOrEmpty()) {
+			val bossEntity = level.getEntity(selectedUuid)
+			bossEntity != null && VoidgloomLaser.isActive(
+				bossEntity.rootVehicle.id, bossEntity.x, bossEntity.y, bossEntity.z, beams
+			)
+		} else false
+		SlayerAutoSwapService.tick(mc, swapEncounter, candidates?.selected, candidates?.missingOwner, laserActive)
 	}
 
 	private fun trackMechanic(focus: SlayerMechanics, mob: LivingEntity) {
@@ -109,7 +129,7 @@ object SlayerTracker {
 		}
 	}
 
-	internal fun ownedBoss(level: ClientLevel, mob: LivingEntity): SlayerTarget? {
+	internal fun ownedBoss(level: ClientLevel, mob: LivingEntity, ownership: SlayerOwnerLookup = ownerLabels(level)): SlayerTarget? {
 		val name = when (mob) {
 			is RemotePlayer -> SlayerEntityResolver.vampireName(mob.gameProfile.name()) ?: return null
 			is Mob -> mob.customName?.string
@@ -117,12 +137,12 @@ object SlayerTracker {
 		}
 		val target = resolveTarget(level, mob, name)
 		if (target.role != SlayerRole.BOSS) return null
-		return resolveOwnership(level, mob, target, null)
+		return resolveOwnership(level, mob, target, null, ownership)
 	}
 
 	private fun resolveTarget(level: ClientLevel, mob: LivingEntity, name: String?): SlayerTarget =
 		SlayerEntityResolver.resolve(mob.id, name) lookup@{ id ->
-			val stand = level.getEntity(id) as? ArmorStand ?: return@lookup null
+			val stand = (level.getEntity(id) as? ArmorStand)?.takeIf { it.isAlive } ?: return@lookup null
 			if (!SlayerEntityResolver.inColumn(stand.x - mob.x, stand.y - mob.y, stand.z - mob.z, mob.bbHeight.toDouble())) {
 				return@lookup null
 			}
@@ -148,6 +168,7 @@ object SlayerTracker {
 		mob: LivingEntity,
 		target: SlayerTarget,
 		wolves: SlayerWolves?,
+		ownership: SlayerOwnerLookup,
 	): SlayerTarget {
 		if (target.ownershipAmbiguous) return target
 		val recognized = target.role == SlayerRole.BOSS || target.wolfMinion
@@ -156,36 +177,21 @@ object SlayerTracker {
 			it.isAlive && SlayerEntityResolver.inColumn(it.x - mob.x, it.y - mob.y, it.z - mob.z, mob.bbHeight.toDouble())
 		}
 		val anchor = if (target.nameOffset > 0) level.getEntity(mob.id + target.nameOffset) ?: mob else remembered ?: mob
-		val ownerStand = target.ownerStandId?.let { level.getEntity(it) as? ArmorStand }
+		val ownerStand = target.ownerStandId?.let { level.getEntity(it) as? ArmorStand }?.takeIf { it.isAlive }
+		val ownStands = mob.id..(mob.id + target.standCount)
 		if (ownerStand != null) {
 			val distanceSquared = ownerStand.distanceToSqr(anchor)
-			val otherNameDistanceSquared = competingNameDistanceSquared(level, ownerStand, anchor, distanceSquared)
+			val otherNameDistanceSquared = ownership.competingNameDistanceSquared(ownerStand.location(), anchor.id, ownStands, distanceSquared)
 			return SlayerEntityResolver.validateLinkedOwner(target, mob.id, distanceSquared, otherNameDistanceSquared)
 		}
 		if (target.owner != null || (!recognized && remembered == null)) return target
-		return SlayerEntityResolver.withNearbyOwner(target, nearbyOwnerLabels(level, anchor))
+		return SlayerEntityResolver.withNearbyOwner(target, ownership.nearbyOwnerLabels(anchor.location(), ownStands))
 	}
 
-	private fun nearbyOwnerLabels(level: ClientLevel, anchor: Entity): List<SlayerOwnerLabel> =
-		level.getEntitiesOfClass(ArmorStand::class.java, anchor.boundingBox.inflate(SlayerEntityResolver.NEARBY_OWNER_RADIUS))
-			.mapNotNull { stand ->
-				if (stand === anchor || !stand.hasCustomName()) return@mapNotNull null
-				val distanceSquared = stand.distanceToSqr(anchor)
-				if (distanceSquared !in 0.0..SlayerEntityResolver.NEARBY_OWNER_RADIUS_SQUARED) return@mapNotNull null
-				val owner = SlayerEntityResolver.owner(stand.customName?.string.orEmpty()) ?: return@mapNotNull null
-				val otherNameDistanceSquared = competingNameDistanceSquared(level, stand, anchor, distanceSquared)
-				SlayerOwnerLabel(stand.id, owner, distanceSquared, otherNameDistanceSquared)
-			}
+	private fun Entity.location() = SlayerLabelLocation(id, position(), boundingBox)
 
-	private fun competingNameDistanceSquared(level: ClientLevel, stand: ArmorStand, anchor: Entity, distanceSquared: Double): Double {
-		val radius = maxOf(SlayerEntityResolver.NEARBY_OWNER_RADIUS, sqrt(distanceSquared))
-		return level.getEntitiesOfClass(ArmorStand::class.java, stand.boundingBox.inflate(radius))
-			.asSequence()
-			.filter { it !== anchor && it !== stand && it.hasCustomName() }
-			.filter {
-				val name = it.customName?.string.orEmpty()
-				SlayerNames.boss(name) != null || SlayerNames.isWolfMinion(name)
-			}
-			.minOfOrNull { it.distanceToSqr(stand) } ?: Double.POSITIVE_INFINITY
+	private fun ownerLabels(level: ClientLevel, coverage: AABB? = null) = SlayerOwnerLookup(coverage) { area ->
+		level.getEntitiesOfClass(ArmorStand::class.java, area)
+			.mapNotNull { stand -> stand.takeIf { it.isAlive }?.customName?.string?.let { SlayerLabelStand.from(stand.location(), it) } }
 	}
 }

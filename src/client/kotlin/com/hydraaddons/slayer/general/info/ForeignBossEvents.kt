@@ -1,5 +1,7 @@
 package com.hydraaddons.slayer.general.info
 
+import com.hydraaddons.ModuleRegistry
+import com.hydraaddons.util.monotonicMillis
 import com.hydraaddons.slayer.SlayerTracker
 import net.minecraft.client.Minecraft
 import net.minecraft.network.protocol.game.ClientboundDamageEventPacket
@@ -10,9 +12,14 @@ import net.minecraft.world.entity.projectile.Projectile
 
 object ForeignBossEvents {
 	private val hits = ForeignBossHits()
-	private fun now() = System.nanoTime() / 1_000_000L
+	private val ownership = ForeignBossOwnershipCache<LivingEntity>()
 
-	fun clear() = hits.clear()
+	fun beginTick() = ownership.clear()
+
+	fun clear() {
+		hits.clear()
+		ownership.clear()
+	}
 
 	fun damage(packet: ClientboundDamageEventPacket) {
 		if (!SlayerInfoService.includeOthers) return
@@ -25,15 +32,18 @@ object ForeignBossEvents {
 			(level.getEntity(direct) as? Projectile)?.owner?.id
 		} else null
 		val family = if (ForeignBossHits.fromPlayer(player.id, packet.sourceCauseId, direct, projectileOwner)) {
-			SlayerTracker.ownedBoss(level, victim)?.let { ForeignBossHits.familyOf(it, player.gameProfile.name()) }
+			ownership.resolve(victim, level, player, ModuleRegistry.version, SlayerInfoService.encounterRevision) {
+				SlayerTracker.ownedBoss(level, victim)?.let { ForeignBossHits.familyOf(it, player.gameProfile.name()) }
+			}
 		} else null
-		hits.record(victim.uuid, family, now())
+		hits.record(victim.uuid, family, monotonicMillis())
 	}
 
 	fun death(packet: ClientboundEntityEventPacket) {
 		if (packet.eventId != EntityEvent.DEATH || !SlayerInfoService.includeOthers) return
 		val level = Minecraft.getInstance().level ?: return
-		val id = packet.getEntity(level)?.uuid ?: return
-		hits.consume(id, now())?.let(SlayerInfoService::foreign)
+		val victim = packet.getEntity(level) ?: return
+		if (victim is LivingEntity) ownership.forget(victim)
+		hits.consume(victim.uuid, monotonicMillis())?.let(SlayerInfoService::foreign)
 	}
 }

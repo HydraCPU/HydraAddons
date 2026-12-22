@@ -5,7 +5,7 @@ import com.hydraaddons.slayer.SlayerFocusSettings
 import com.hydraaddons.slayer.SlayerRole
 
 object SlayerVisibilityPolicy {
-	private const val RADIUS = 32.0
+	const val RADIUS = 32.0
 	const val RADIUS_SQUARED = RADIUS * RADIUS
 
 	fun shouldHide(

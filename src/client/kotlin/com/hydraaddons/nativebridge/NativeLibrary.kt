@@ -7,9 +7,8 @@ import java.nio.file.Files
 
 internal object NativeLibrary {
 	private val LOGGER = LoggerFactory.getLogger(HydraAddons.MOD_ID)
-	private val nativeDir by lazy {
-		Files.createTempDirectory("hydraaddons-native-").toFile().apply { deleteOnExit() }
-	}
+	private val extraction by lazy { NativeExtraction.create() }
+	private val nativeDir get() = extraction.directory.toFile()
 	private var loaded = false
 	private var available = false
 

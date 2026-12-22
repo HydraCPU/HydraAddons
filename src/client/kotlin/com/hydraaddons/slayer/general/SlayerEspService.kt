@@ -1,6 +1,6 @@
 package com.hydraaddons.slayer.general
 
-import com.hydraaddons.module.ModuleRegistry
+import com.hydraaddons.ModuleRegistry
 import com.hydraaddons.slayer.SlayerRole
 import com.hydraaddons.slayer.SlayerTracker
 import net.minecraft.client.Minecraft

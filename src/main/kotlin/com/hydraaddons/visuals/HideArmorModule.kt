@@ -16,6 +16,7 @@ object HideArmorModule {
 		description = "Hide armor on players.",
 		category = Category.VISUALS,
 		defaultEnabled = false,
+		supportsHoldBind = true,
 		settings = listOf(
 			SettingSpec.Dropdown(TARGET, "Target", listOf("Self", "All"), SELF),
 		),

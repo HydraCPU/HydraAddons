@@ -21,6 +21,7 @@ object SlayerFocusModule {
 		category = Category.SLAYERS,
 		section = SlayerSection.GENERAL.name,
 		defaultEnabled = false,
+		supportsHoldBind = true,
 		settings = listOf(
 			SettingSpec.Toggle(HIDE_MOBS, "Hide Mobs", true),
 			SettingSpec.Toggle(HIDE_PLAYERS, "Hide Players", true),

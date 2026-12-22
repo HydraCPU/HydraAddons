@@ -1,14 +1,24 @@
 package com.hydraaddons.slayer.voidgloom
 
+import com.hydraaddons.util.skyBlockItemId
 import com.hydraaddons.slayer.SlayerNames
 import net.minecraft.core.component.DataComponents
 import net.minecraft.world.entity.player.Inventory
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
+import net.minecraft.world.item.component.CustomData
 
 object SlayerSwapHotbar {
+	private val lastData = arrayOfNulls<CustomData?>(9)
+	private val lastId = arrayOfNulls<String?>(9)
+
+	fun clear() {
+		lastData.fill(null)
+		lastId.fill(null)
+	}
+
 	fun weaponAt(inventory: Inventory, slot: Int): SlayerSwapWeapon? =
-		if (slot in SlayerSwapPlan.HOTBAR) identify(inventory.getItem(slot)) else null
+		if (slot in SlayerSwapPlan.HOTBAR) identify(slot, inventory.getItem(slot)) else null
 
 	fun apply(inventory: Inventory, request: SlayerSwapRequest): Boolean {
 		if (request.fromSlot == request.toSlot || inventory.selectedSlot != request.fromSlot ||
@@ -17,11 +27,18 @@ object SlayerSwapHotbar {
 		return inventory.selectedSlot == request.toSlot
 	}
 
-	private fun identify(stack: ItemStack): SlayerSwapWeapon? {
-		if (stack.isEmpty) return null
-		val tag = stack.get(DataComponents.CUSTOM_DATA)?.copyTag()
-		val id = tag?.getCompound("ExtraAttributes")?.flatMap { it.getString("id") }?.orElse(null)
-			?: tag?.getString("id")?.orElse(null)
+	private fun identify(slot: Int, stack: ItemStack): SlayerSwapWeapon? {
+		if (stack.isEmpty) {
+			lastData[slot] = null
+			lastId[slot] = null
+			return null
+		}
+		val data = stack.get(DataComponents.CUSTOM_DATA)
+		if (data !== lastData[slot]) {
+			lastData[slot] = data
+			lastId[slot] = skyBlockItemId(data)
+		}
+		val id = lastId[slot]
 		if (id != null) return SlayerSwapWeapon.entries.firstOrNull {
 			it.itemId.equals(id, ignoreCase = true) || id.equals("STARRED_${it.itemId}", ignoreCase = true)
 		}

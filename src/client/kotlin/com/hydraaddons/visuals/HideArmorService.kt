@@ -1,6 +1,6 @@
 package com.hydraaddons.visuals
 
-import com.hydraaddons.module.ModuleRegistry
+import com.hydraaddons.ModuleRegistry
 import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.entity.state.AvatarRenderState
 import net.minecraft.client.renderer.entity.state.HumanoidRenderState

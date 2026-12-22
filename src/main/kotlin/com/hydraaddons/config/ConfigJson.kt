@@ -4,26 +4,41 @@ import com.google.gson.GsonBuilder
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
-import com.hydraaddons.gui.HudPosition
-import com.hydraaddons.module.ModuleRegistry
+import com.hydraaddons.module.HudPosition
+import com.hydraaddons.ModuleRegistry
 import com.hydraaddons.module.ModuleState
 import com.hydraaddons.module.SettingSpec
 
+internal class NewerConfigSchema(val version: String) : IllegalArgumentException("Unsupported configuration version $version")
+
 internal object ConfigJson {
+	private const val SCHEMA_VERSION = 1
 	private val gson = GsonBuilder().setPrettyPrinting().create()
 
-	fun decode(text: String): Map<ModuleState, ModuleState> {
-		val modules = requireNotNull(JsonParser.parseString(text).asJsonObject.getAsJsonObject("modules"))
+	fun decode(text: String): Map<ModuleState, ModuleState> = decode(JsonParser.parseString(text).asJsonObject)
+
+	fun decode(original: ByteArray): Map<ModuleState, ModuleState> = decode(parse(original))
+
+	private fun parse(original: ByteArray): JsonObject =
+		JsonParser.parseString(original.decodeToString(throwOnInvalidSequence = true)).asJsonObject
+
+	private fun decode(root: JsonObject): Map<ModuleState, ModuleState> {
+		newerVersion(root)?.let { throw NewerConfigSchema(it) }
+		val modules = requireNotNull(root.getAsJsonObject("modules"))
 		val updates = mutableMapOf<ModuleState, ModuleState>()
 		for (state in ModuleRegistry.allStates()) {
 			val module = modules.getAsJsonObject(state.module.id) ?: continue
-			val enabled = module.get("enabled")?.let { boolean(it) } ?: state.module.defaultEnabled
-			val settings = module.getAsJsonObject("settings")
+			val enabled = module.get("enabled")?.takeUnless { it.isJsonNull }?.let(::boolean) ?: state.module.defaultEnabled
+			val settings = module.get("settings")?.takeUnless { it.isJsonNull }?.asJsonObject
 			val saved = ModuleState(state.module)
 			saved.setEnabled(enabled)
-			saved.bind(module.get("bindKey")?.asInt ?: 0, module.get("holdBind")?.let(::boolean) ?: false)
+			saved.bind(
+				module.get("bindKey")?.takeUnless { it.isJsonNull }?.let(::exactInt) ?: 0,
+				module.get("holdBind")?.takeUnless { it.isJsonNull }?.let(::boolean) ?: false,
+			)
 			for (spec in state.module.settings) {
 				val raw = settings?.get(spec.id) ?: continue
+				if (raw.isJsonNull) continue
 				saved.setValue(spec.id, decodeValue(spec, raw))
 			}
 			updates[state] = saved
@@ -31,46 +46,78 @@ internal object ConfigJson {
 		return updates
 	}
 
+	fun readForSave(original: ByteArray): JsonObject? = try {
+		val root = parse(original)
+		decode(root)
+		root
+	} catch (error: NewerConfigSchema) {
+		throw error
+	} catch (_: Exception) {
+		null
+	}
+
+	private fun newerVersion(root: JsonObject): String? = root.get("schemaVersion")?.takeIf {
+		it.isJsonPrimitive && it.asJsonPrimitive.isNumber && it.asDouble > SCHEMA_VERSION
+	}?.asString
+
 	private fun boolean(value: JsonElement): Boolean {
 		require(value.asJsonPrimitive.isBoolean)
 		return value.asBoolean
 	}
 
+	private fun exactInt(value: JsonElement): Int {
+		require(value.isJsonPrimitive && value.asJsonPrimitive.isNumber)
+		val number = value.asDouble
+		require(number.isFinite() && Math.rint(number) == number && number in Int.MIN_VALUE.toDouble()..Int.MAX_VALUE.toDouble())
+		return value.asLong.toInt()
+	}
+
 	private fun decodeValue(spec: SettingSpec, raw: JsonElement): Any = when (spec) {
-		is SettingSpec.Position -> HudPosition(raw.asJsonObject["x"].asInt, raw.asJsonObject["y"].asInt)
-		is SettingSpec.Color -> {
-			require(raw.asJsonPrimitive.isNumber && raw.asString.toLongOrNull() != null)
-			raw.asNumber
+		is SettingSpec.Position -> {
+			val obj = raw.asJsonObject
+			val x = requireNotNull(obj.get("x"))
+			val y = requireNotNull(obj.get("y"))
+			HudPosition(exactInt(x), exactInt(y))
 		}
+		is SettingSpec.Color -> exactInt(raw)
 		is SettingSpec.Toggle -> boolean(raw)
 		is SettingSpec.Range -> {
 			val pair = raw.asJsonArray
-			require(pair.size() == 2 && pair.all { it.asJsonPrimitive.isNumber })
-			pair[0].asString.toInt()..pair[1].asString.toInt()
+			require(pair.size() == 2)
+			exactInt(pair[0])..exactInt(pair[1])
 		}
+		is SettingSpec.Dropdown, is SettingSpec.Keybind -> exactInt(raw)
 		else -> {
-			require(raw.asJsonPrimitive.isNumber && raw.asDouble.isFinite())
+			require(raw.isJsonPrimitive && raw.asJsonPrimitive.isNumber && raw.asDouble.isFinite())
 			raw.asNumber
 		}
 	}
 
-	fun encode(): String {
-		val modules = JsonObject()
+	fun encode(existing: JsonObject? = null): String {
+		val root = existing?.deepCopy() ?: JsonObject()
+		val modules = root.get("modules") as? JsonObject ?: JsonObject()
 		for (state in ModuleRegistry.allStates()) {
-			val module = JsonObject()
+			val module = modules.get(state.module.id) as? JsonObject ?: JsonObject()
 			if (!state.module.settingsOnly) {
 				module.addProperty("enabled", state.configuredEnabled)
 				module.addProperty("bindKey", state.bindKey)
 				module.addProperty("holdBind", state.holdBind)
 			}
-			val settings = JsonObject()
+			val settings = module.get("settings") as? JsonObject ?: JsonObject()
 			for ((id, value) in state.snapshot()) {
 				val stored = if (value is IntRange) listOf(value.first, value.last) else value
-				settings.add(id, gson.toJsonTree(stored))
+				val encoded = gson.toJsonTree(stored)
+				val original = settings.get(id)
+				if (original is JsonObject && encoded is JsonObject) {
+					for ((key, field) in encoded.entrySet()) original.add(key, field)
+				} else settings.add(id, encoded)
 			}
 			module.add("settings", settings)
 			modules.add(state.module.id, module)
 		}
-		return gson.toJson(JsonObject().apply { add("modules", modules) })
+		return gson.toJson(root.apply {
+			addProperty("schemaVersion", SCHEMA_VERSION)
+			add("modules", modules)
+		})
 	}
 }

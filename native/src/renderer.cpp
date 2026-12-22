@@ -5,6 +5,7 @@
 #include "glfw_keys.h"
 #include "imgui_impl_opengl3.h"
 #include <algorithm>
+#include <cfloat>
 #include <chrono>
 #include <cmath>
 #include <deque>
@@ -14,6 +15,8 @@
 namespace hydra {
 
 namespace {
+
+constexpr std::size_t MAX_PENDING_INPUTS = 512;
 
 enum class InputKind {
 	MouseButton,
@@ -34,18 +37,29 @@ struct RawInput {
 struct RendererState {
 	std::mutex mutex;
 	VulkanBackend vulkan;
+	bool backendReady = false;
 	bool glMode = false;
 	bool imguiReady = false;
 	std::string fontDir;
 	ImFont* fontRegular = nullptr;
 	ImFont* fontSemi = nullptr;
 	std::deque<RawInput> pendingInputs;
+	bool inputOverflow = false;
+	bool ctrlLeft = false;
+	bool ctrlRight = false;
+	bool shiftLeft = false;
+	bool shiftRight = false;
+	bool altLeft = false;
+	bool altRight = false;
+	bool superLeft = false;
+	bool superRight = false;
 	AppUi app;
 	float openAlpha = 0.0f;
+	bool lastFrameMenu = false;
 	std::chrono::steady_clock::time_point lastTime{};
 };
 
-RendererState g;
+RendererState& g = *new RendererState();
 
 ImGuiKey mapKey(int key) {
 	if (key >= keys::A && key <= keys::Z) {
@@ -54,7 +68,7 @@ ImGuiKey mapKey(int key) {
 	if (key >= keys::D0 && key <= keys::D9) {
 		return static_cast<ImGuiKey>(ImGuiKey_0 + (key - keys::D0));
 	}
-	if (key >= keys::F1 && key <= keys::F25) {
+	if (key >= keys::F1 && key <= keys::F24) {
 		return static_cast<ImGuiKey>(ImGuiKey_F1 + (key - keys::F1));
 	}
 	if (key >= keys::KP_0 && key <= keys::KP_9) {
@@ -113,6 +127,14 @@ ImGuiKey mapKey(int key) {
 }
 
 void shutdownImGui() {
+	g.ctrlLeft = false;
+	g.ctrlRight = false;
+	g.shiftLeft = false;
+	g.shiftRight = false;
+	g.altLeft = false;
+	g.altRight = false;
+	g.superLeft = false;
+	g.superRight = false;
 	if (!g.imguiReady) return;
 	if (g.glMode) opengl::shutdown();
 	else g.vulkan.shutdown();
@@ -147,6 +169,15 @@ void initialize(float scale, VkFormat format) {
 
 void clearInput() {
 	g.pendingInputs.clear();
+	g.inputOverflow = false;
+	g.ctrlLeft = false;
+	g.ctrlRight = false;
+	g.shiftLeft = false;
+	g.shiftRight = false;
+	g.altLeft = false;
+	g.altRight = false;
+	g.superLeft = false;
+	g.superRight = false;
 	g.app.cancelInput();
 	if (!g.imguiReady) return;
 	auto& io = ImGui::GetIO();
@@ -158,57 +189,88 @@ void clearInput() {
 void resetMenu() {
 	clearInput();
 	g.openAlpha = 0;
+	g.lastFrameMenu = false;
 	g.lastTime = {};
 }
 
 void enqueue(RawInput input) {
 	std::lock_guard lock(g.mutex);
-	if (!g.app.isOpenRequested()) return;
-	if (g.pendingInputs.size() >= 512) clearInput();
+	if (!g.app.isOpenRequested() || g.inputOverflow) return;
+	if (g.pendingInputs.size() >= MAX_PENDING_INPUTS) {
+		g.pendingInputs.clear();
+		g.inputOverflow = true;
+		return;
+	}
 	g.pendingInputs.push_back(input);
 }
 
-void applyMouseButton(ImGuiIO& io, const RawInput& input, int width, int height) {
+bool applyMouseButton(ImGuiIO& io, const RawInput& input, int width, int height) {
 	const int button = input.a;
 	const bool pressed = input.b != 0;
-	if (button < 0 || button > keys::LAST_MOUSE_BUTTON) return;
+	if (button < 0 || button > keys::LAST_MOUSE_BUTTON) return false;
 	const bool bindMiddle = button == ImGuiMouseButton_Middle && pressed && g.app.isCapturingBinding();
 	if (button > ImGuiMouseButton_Middle || bindMiddle) {
 		if (pressed) g.app.onRawKey(keys::mouseKey(button), keys::PRESS);
-		return;
+		return false;
 	}
 	io.AddMousePosEvent(input.relativeX * width, input.relativeY * height);
 	io.AddMouseButtonEvent(button, pressed);
+	return true;
 }
 
 void applyInput(float mouseX, float mouseY, int width, int height) {
+	if (g.inputOverflow) clearInput();
 	ImGuiIO& io = ImGui::GetIO();
 	while (!g.pendingInputs.empty()) {
 		const RawInput input = g.pendingInputs.front();
 		g.pendingInputs.pop_front();
 		switch (input.kind) {
 			case InputKind::MouseButton:
-				applyMouseButton(io, input, width, height);
-				return;
+				if (applyMouseButton(io, input, width, height)) return;
+				break;
 			case InputKind::Scroll:
 				io.AddMouseWheelEvent(0.0f, input.scroll);
 				break;
 			case InputKind::Key: {
-				if (g.app.onRawKey(input.a, input.b)) {
+				const ImGuiKey imKey = mapKey(input.a);
+				const bool down = input.b != 0;
+				const bool isMod = imKey == ImGuiKey_LeftCtrl || imKey == ImGuiKey_RightCtrl ||
+					imKey == ImGuiKey_LeftShift || imKey == ImGuiKey_RightShift ||
+					imKey == ImGuiKey_LeftAlt || imKey == ImGuiKey_RightAlt ||
+					imKey == ImGuiKey_LeftSuper || imKey == ImGuiKey_RightSuper;
+				if (isMod) {
+					if (imKey == ImGuiKey_LeftCtrl) g.ctrlLeft = down;
+					if (imKey == ImGuiKey_RightCtrl) g.ctrlRight = down;
+					if (imKey == ImGuiKey_LeftCtrl || imKey == ImGuiKey_RightCtrl)
+						io.AddKeyEvent(ImGuiMod_Ctrl, g.ctrlLeft || g.ctrlRight);
+					if (imKey == ImGuiKey_LeftShift) g.shiftLeft = down;
+					if (imKey == ImGuiKey_RightShift) g.shiftRight = down;
+					if (imKey == ImGuiKey_LeftShift || imKey == ImGuiKey_RightShift)
+						io.AddKeyEvent(ImGuiMod_Shift, g.shiftLeft || g.shiftRight);
+					if (imKey == ImGuiKey_LeftAlt) g.altLeft = down;
+					if (imKey == ImGuiKey_RightAlt) g.altRight = down;
+					if (imKey == ImGuiKey_LeftAlt || imKey == ImGuiKey_RightAlt)
+						io.AddKeyEvent(ImGuiMod_Alt, g.altLeft || g.altRight);
+					if (imKey == ImGuiKey_LeftSuper) g.superLeft = down;
+					if (imKey == ImGuiKey_RightSuper) g.superRight = down;
+					if (imKey == ImGuiKey_LeftSuper || imKey == ImGuiKey_RightSuper)
+						io.AddKeyEvent(ImGuiMod_Super, g.superLeft || g.superRight);
+					io.AddKeyEvent(imKey, down);
+				}
+				const bool searchShortcut = input.a == keys::K && (g.ctrlLeft || g.ctrlRight);
+				if (g.app.onRawKey(input.a, input.b, searchShortcut)) {
+					if (!isMod && !down && imKey != ImGuiKey_None) io.AddKeyEvent(imKey, false);
 					break;
 				}
-				const ImGuiKey imKey = mapKey(input.a);
-				if (imKey != ImGuiKey_None) {
-					if (imKey == ImGuiKey_LeftCtrl || imKey == ImGuiKey_RightCtrl)
-						io.AddKeyEvent(ImGuiMod_Ctrl, input.b != 0);
-					if (imKey == ImGuiKey_LeftShift || imKey == ImGuiKey_RightShift)
-						io.AddKeyEvent(ImGuiMod_Shift, input.b != 0);
-					io.AddKeyEvent(imKey, input.b != 0);
+				if (!isMod && imKey != ImGuiKey_None) {
+					io.AddKeyEvent(imKey, down);
 				}
 				break;
 			}
 			case InputKind::Char:
-				io.AddInputCharacter(static_cast<unsigned int>(input.a));
+				if (input.a > 0 && input.a <= 0x10FFFF) {
+					io.AddInputCharacter(static_cast<unsigned int>(input.a));
+				}
 				break;
 		}
 	}
@@ -224,15 +286,34 @@ float frameTime() {
 }
 
 void drawAlert(const HudAlert& alert, float scale, ImVec2 screen) {
+	if (!std::isfinite(alert.alpha) || alert.alpha <= 0.f || alert.text.empty()) return;
 	const float size = std::round(34.0f * scale);
 	auto* font = g.fontSemi;
-	const auto bounds = font->CalcTextSizeA(size, FLT_MAX, 0, alert.text.c_str());
-	const ImVec2 pos(std::round((screen.x - bounds.x) * 0.5f), std::round(screen.y * 0.38f - bounds.y * 0.5f));
+	const float lineHeight = font->CalcTextSizeA(size, FLT_MAX, 0, "A").y;
+	size_t lineCount = 1;
+	for (char ch : alert.text) {
+		if (ch == '\n') ++lineCount;
+	}
+	float y = std::round(screen.y * 0.38f - lineHeight * static_cast<float>(lineCount) * 0.5f);
 	auto* draw = ImGui::GetForegroundDrawList();
-	const int alpha = static_cast<int>(255 * std::clamp(alert.alpha, 0.f, 1.f));
+	const int alpha = static_cast<int>(255.0f * std::clamp(alert.alpha, 0.f, 1.f));
 	const float offset = std::round(2 * scale);
-	draw->AddText(font, size, ImVec2(pos.x + offset, pos.y + offset), IM_COL32(0, 0, 0, alpha * 3 / 4), alert.text.c_str());
-	draw->AddText(font, size, pos, IM_COL32(255, 67, 67, alpha), alert.text.c_str());
+	const char* data = alert.text.data();
+	const char* endAll = data + alert.text.size();
+	const char* lineStart = data;
+	while (true) {
+		const char* lineEnd = lineStart;
+		while (lineEnd < endAll && *lineEnd != '\n') ++lineEnd;
+		if (lineEnd > lineStart) {
+			const float width = font->CalcTextSizeA(size, FLT_MAX, 0, lineStart, lineEnd).x;
+			const ImVec2 pos(std::round((screen.x - width) * 0.5f), std::round(y));
+			draw->AddText(font, size, ImVec2(pos.x + offset, pos.y + offset), IM_COL32(0, 0, 0, alpha * 3 / 4), lineStart, lineEnd);
+			draw->AddText(font, size, pos, IM_COL32(255, 67, 67, alpha), lineStart, lineEnd);
+		}
+		if (lineEnd == endAll) break;
+		lineStart = lineEnd + 1;
+		y += lineHeight;
+	}
 }
 
 void drawMenu(float scale, float dt) {
@@ -255,9 +336,16 @@ void drawMenu(float scale, float dt) {
 	ImGui::End();
 }
 
-std::string render(int width, int height, float mouseX, float mouseY, VkFormat format, long long image, long long& wait, const HudAlert& alert) {
+std::string render(int width, int height, float mouseX, float mouseY, VkFormat format, long long image, long long& wait, const HudAlert& alert, bool expectGl) {
+	if (!g.backendReady || g.glMode != expectGl) return {};
 	const bool menu = g.app.isOpenRequested();
-	if ((!menu && alert.text.empty() && !g.app.menu().panel.visible) || width <= 0 || height <= 0) return {};
+	const bool hasAlert = !alert.text.empty() && std::isfinite(alert.alpha) && alert.alpha > 0.f;
+	if ((!menu && !hasAlert && !g.app.menu().panel.visible && !g.app.menu().editor.active()) || width <= 0 || height <= 0) {
+		g.lastFrameMenu = false;
+		return {};
+	}
+	if (menu && !g.lastFrameMenu) g.lastTime = {};
+	g.lastFrameMenu = menu;
 	const float scale = std::clamp(height / 900.0f, 0.75f, 2.5f);
 	initialize(scale, format);
 	if (menu) applyInput(mouseX, mouseY, width, height);
@@ -274,12 +362,12 @@ std::string render(int width, int height, float mouseX, float mouseY, VkFormat f
 	if (menu) drawMenu(scale, io.DeltaTime);
 	else {
 		drawHudPanel(g.app.menu(), ImGui::GetForegroundDrawList(), io.DisplaySize, scale, g.fontRegular, g.fontSemi);
-		if (!alert.text.empty()) drawAlert(alert, scale, io.DisplaySize);
+		if (hasAlert) drawAlert(alert, scale, io.DisplaySize);
 	}
 	ImGui::Render();
-	auto events = g.app.collectEvents();
 	if (g.glMode) opengl::draw();
 	else if (!g.vulkan.present(image, width, height, wait)) throw std::runtime_error("Could not submit Vulkan UI");
+	auto events = g.app.collectEvents();
 	if (menu && !g.app.isOpenRequested()) resetMenu();
 	return events;
 }
@@ -288,23 +376,34 @@ std::string render(int width, int height, float mouseX, float mouseY, VkFormat f
 
 void initRenderer(long long instance, long long physicalDevice, long long device, int queueFamily, long long queue, const std::string& fontDir) {
 	std::lock_guard lock(g.mutex);
+	resetMenu();
+	shutdownImGui();
+	g.vulkan.reset();
 	g.glMode = false;
 	g.vulkan.configure(instance, physicalDevice, device, queueFamily, queue);
 	g.fontDir = fontDir;
+	g.backendReady = true;
 }
 
 void initOpenGl(const std::string& fontDir) {
 	std::lock_guard lock(g.mutex);
+	resetMenu();
+	shutdownImGui();
+	g.vulkan.reset();
 	g.glMode = true;
 	g.fontDir = fontDir;
+	g.backendReady = true;
 }
 
 void shutdownRenderer() {
 	std::lock_guard lock(g.mutex);
 	resetMenu();
 	shutdownImGui();
+	g.vulkan.reset();
 	g.app = AppUi{};
+	g.backendReady = false;
 	g.glMode = false;
+	g.fontDir.clear();
 }
 
 void invalidateSwapchain() {
@@ -314,7 +413,10 @@ void invalidateSwapchain() {
 
 void setPanelData(const std::string& json) {
 	std::lock_guard lock(g.mutex);
+	const auto previousAnchor = g.app.menu().panel.anchor;
+	const bool editing = g.app.menu().editor.active();
 	g.app.menu().panel.load(json);
+	if (editing) g.app.menu().panel.anchor = previousAnchor;
 }
 
 void setSchema(const std::string& json) {
@@ -352,12 +454,12 @@ void onChar(int codePoint) {
 std::string renderOpenGlFrame(int width, int height, float mouseX, float mouseY, const HudAlert& alert) {
 	std::lock_guard lock(g.mutex);
 	long long unused = 0;
-	return render(width, height, mouseX, mouseY, VK_FORMAT_UNDEFINED, 0, unused, alert);
+	return render(width, height, mouseX, mouseY, VK_FORMAT_UNDEFINED, 0, unused, alert, true);
 }
 
 std::string renderFrame(long long image, int width, int height, int format, float mouseX, float mouseY, long long& wait, const HudAlert& alert) {
 	std::lock_guard lock(g.mutex);
-	return render(width, height, mouseX, mouseY, static_cast<VkFormat>(format), image, wait, alert);
+	return render(width, height, mouseX, mouseY, static_cast<VkFormat>(format), image, wait, alert, false);
 }
 
 }

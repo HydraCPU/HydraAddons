@@ -1,14 +1,13 @@
 package com.hydraaddons.slayer.general
 
-import com.hydraaddons.module.ModuleRegistry
+import com.hydraaddons.ModuleRegistry
 import com.hydraaddons.module.ModuleState
 import com.hydraaddons.slayer.EntityKind
 import com.hydraaddons.slayer.SlayerFocusSettings
 import com.hydraaddons.slayer.SlayerRole
 import com.hydraaddons.slayer.SlayerTarget
 import com.hydraaddons.slayer.SlayerTracker
-import com.hydraaddons.slayer.tarantula.TARANTULA_BOSSES
-import com.hydraaddons.slayer.voidgloom.VoidgloomNametag
+import com.hydraaddons.slayer.SlayerEncounterService
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.player.AbstractClientPlayer
 import net.minecraft.client.player.LocalPlayer
@@ -21,31 +20,22 @@ import java.util.UUID
 
 object SlayerFocusService {
 	private val state = requireNotNull(ModuleRegistry.state(SlayerFocusModule.ID))
-	private val slots = EquipmentSlot.values()
+	private val slots = EquipmentSlot.entries.toTypedArray()
 
 	private val party = SlayerParty()
-	private val fight = SlayerFight()
 	private val logger = LoggerFactory.getLogger("hydraaddons")
 	private var lastStatus = ""
 
-	private fun now() = System.nanoTime() / 1_000_000L
-
-	fun receive(message: String) {
+	fun receive(message: String, now: Long) {
 		party.receive(message)
-		fight.receive(message, now())
-		if (fight.announced(now()) != null && message.contains("SLAYER BOSS!")) lastStatus = ""
+		if (SlayerEncounterService.announced(now) != null && message.contains("SLAYER BOSS!")) lastStatus = ""
 	}
 
 	fun clear() {
-		fight.clear()
 		lastStatus = ""
 	}
 
 	fun clearParty() = party.clear()
-
-	fun voidgloomEncounter(): Long? = fight.encounterId(now(), VoidgloomNametag.BOSS_NAME)
-
-	fun tarantulaEncounter(): Long? = fight.encounterId(now(), TARANTULA_BOSSES)
 
 	private fun report(status: String, candidates: Int, count: Int) {
 		if (status == lastStatus) return
@@ -55,7 +45,7 @@ object SlayerFocusService {
 
 	fun beginTick(): SlayerMechanics? {
 		if (!state.enabled) return null
-		return fight.announced(now())?.let { SlayerMechanics(it, fight.wolves) }
+		return SlayerEncounterService.mechanics()
 	}
 
 	fun shouldHideEntity(entity: Entity): Boolean =
@@ -68,7 +58,7 @@ object SlayerFocusService {
 		nearby: List<SlayerTarget>,
 		mechanics: SlayerMechanics,
 	): Set<UUID> {
-		if (!fight.active(now(), nearby, player.gameProfile.name())) {
+		if (!SlayerEncounterService.hasMatchingBoss(nearby, player.gameProfile.name())) {
 			report("waiting for matching boss", nearby.size, 0)
 			return emptySet()
 		}

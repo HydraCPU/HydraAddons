@@ -7,8 +7,9 @@ namespace hydra {
 static std::string normalize(const std::string& value) {
 	std::string result;
 	for (unsigned char ch : value) {
-		if (std::isspace(ch) || ch == '_' || ch == '-') continue;
-		result += static_cast<char>(std::tolower(ch));
+		if (ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r' || ch == '_' || ch == '-') continue;
+		if (ch >= 'A' && ch <= 'Z') ch = static_cast<unsigned char>(ch - 'A' + 'a');
+		result += static_cast<char>(ch);
 	}
 	return result;
 }
@@ -54,6 +55,8 @@ float drawSearch(MenuFrame& frame, float right, float width) {
 	if (clicked) frame.clickConsumed = true;
 	if (clicked && clear) {
 		search.reset();
+		frame.state.modulesScroll = 0.0f;
+		frame.state.modulesScrollTarget = 0.0f;
 		frame.state.setPanel("");
 	}
 
@@ -73,7 +76,7 @@ float drawSearch(MenuFrame& frame, float right, float width) {
 	ImGui::PushStyleColor(ImGuiCol_TextSelectedBg, rgba(255, 255, 255, 52 * frame.alpha));
 	ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0, 3 * s));
 	ImGui::SetCursorScreenPos(ImVec2(left + 28 * s, mid - ImGui::GetFrameHeight() * 0.5f));
-	ImGui::SetNextItemWidth(right - left - 56 * s);
+	ImGui::SetNextItemWidth(std::max(1.0f, right - left - 56 * s));
 	if (shortcut || (clicked && !clear && !search.focused)) ImGui::SetKeyboardFocusHere();
 	const bool enter = ImGui::InputText("##moduleSearch", search.text, sizeof(search.text),
 										ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll);
@@ -86,12 +89,17 @@ float drawSearch(MenuFrame& frame, float right, float width) {
 
 	if (edited) {
 		search.setQuery(search.text);
+		frame.state.modulesScroll = 0.0f;
+		frame.state.modulesScrollTarget = 0.0f;
 		frame.state.setPanel("");
 	}
 	if (enter && search.filtering()) {
 		for (const auto& module : frame.state.modules) {
 			if (!frame.state.matchesSection(module)) continue;
-			if (!module.menuKey.empty()) frame.state.captureModule = module.id;
+			if (!module.menuKey.empty()) {
+				frame.state.clearCapturePending();
+				frame.state.captureModule = module.id;
+			}
 			else if (!module.settings.empty()) frame.state.setPanel(module.id);
 			break;
 		}

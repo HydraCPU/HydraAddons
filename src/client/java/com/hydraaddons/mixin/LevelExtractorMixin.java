@@ -8,14 +8,18 @@ import com.hydraaddons.slayer.general.SlayerFocusService;
 import com.hydraaddons.slayer.general.SlayerTracersService;
 import com.hydraaddons.slayer.tarantula.CocoonEspService;
 import com.hydraaddons.slayer.voidgloom.BeaconEspService;
+import com.hydraaddons.slayer.voidgloom.BeaconTracerService;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.extract.LevelExtractor;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.world.entity.Entity;
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -23,6 +27,19 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(LevelExtractor.class)
 public class LevelExtractorMixin {
+	@Shadow private ClientLevel level;
+	@Shadow @Final private LevelRenderState levelRenderState;
+
+	@Inject(method = "extractGizmos", at = @At("HEAD"))
+	private void hydraaddons_captureBeaconTracer(CallbackInfo callback) {
+		if (level == null || level != Minecraft.getInstance().level) return;
+		try {
+			BeaconTracerService.INSTANCE.capture(levelRenderState);
+		} catch (RuntimeException | LinkageError error) {
+			UiErrors.report("beacon tracer collection", error);
+		}
+	}
+
 	@Inject(method = "extractGizmos", at = @At("HEAD"))
 	private void hydraaddons_slayerEsp(CallbackInfo callback) {
 		try {

@@ -2,7 +2,7 @@ package com.hydraaddons.combat
 
 import com.hydraaddons.gui.GuiController
 import com.hydraaddons.gui.UiErrors
-import com.hydraaddons.module.ModuleRegistry
+import com.hydraaddons.ModuleRegistry
 import net.minecraft.client.Minecraft
 
 object AutoSprintService {

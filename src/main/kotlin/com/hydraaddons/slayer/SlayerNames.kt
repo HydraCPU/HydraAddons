@@ -45,13 +45,24 @@ object SlayerNames {
 		"hitshield", "hits shield", "seraph's eye", "hellion",
 	).map { SlayerNameMatch(it, SlayerRole.MECHANIC) }
 
-	fun stripFormatting(text: String): String = COLOR_CODE.replace(text, "").trim()
+	fun stripFormatting(text: String): String =
+		if ('§' in text) COLOR_CODE.replace(text, "").trim() else text.trim()
 
 	private fun match(clean: String, candidates: List<SlayerNameMatch>): SlayerNameMatch? = candidates.firstOrNull {
-		val start = clean.indexOf(it.name)
-		val end = start + it.name.length
-		start >= 0 && clean.getOrNull(start - 1)?.isLetterOrDigit() != true &&
-			clean.getOrNull(end)?.isLetterOrDigit() != true
+		var from = 0
+		val limit = clean.length - it.name.length
+		while (from <= limit) {
+			val start = clean.indexOf(it.name, from)
+			if (start < 0) return@firstOrNull false
+			val end = start + it.name.length
+			val beforeOk = start == 0 || !clean[start - 1].isLetterOrDigit()
+			val afterOk = end == clean.length || !clean[end].isLetterOrDigit()
+			if (beforeOk && afterOk) {
+				return@firstOrNull true
+			}
+			from = start + 1
+		}
+		false
 	}
 
 	internal fun classify(text: String): SlayerNameMatch? = classifyClean(stripFormatting(text))
@@ -67,6 +78,12 @@ object SlayerNames {
 	fun wolfMinion(text: String): String? = match(stripFormatting(text).lowercase(), wolfMinions)?.name
 
 	fun isWolfMinion(text: String): Boolean = wolfMinion(text) != null
+
+	internal fun isBossOrWolfMinionClean(clean: String): Boolean {
+		if (clean.isEmpty()) return false
+		val lower = clean.lowercase()
+		return match(lower, bosses) != null || match(lower, wolfMinions) != null
+	}
 
 	internal fun hasMinibosses(family: SlayerFamily): Boolean = minibosses.any { it.family == family }
 

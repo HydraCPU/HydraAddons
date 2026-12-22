@@ -10,11 +10,12 @@ import com.hydraaddons.slayer.general.SlayerEspStyle
 
 object BeaconEspModule {
 	const val ID = "beacon_esp"
+	const val OTHER_BOSSES = "other_bosses"
 
 	fun build() = GenericModule(
 		id = ID,
 		name = "Beacon ESP",
-		description = "Highlight your Voidgloom's beacon after it lands.",
+		description = "Highlight a Voidgloom's beacon after it lands.",
 		category = Category.SLAYERS,
 		section = SlayerSection.ENDERMAN.name,
 		defaultEnabled = false,
@@ -23,6 +24,7 @@ object BeaconEspModule {
 			SettingSpec.Slider("opacity", "Opacity", 0.0, 100.0, 1.0, 18.0, "%"),
 			SettingSpec.Toggle("outline", "Outline", true),
 			SettingSpec.Color("color", "Color", 0xFFFFFF),
+			SettingSpec.Toggle(OTHER_BOSSES, "Other bosses", true),
 		),
 	)
 

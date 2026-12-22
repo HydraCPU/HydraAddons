@@ -2,13 +2,15 @@
 #include "ui_layout.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 
 namespace hydra {
 
 ImU32 rgba(int r, int g, int b, float a) {
-	const float clamped = std::clamp(a / 255.0f, 0.0f, 1.0f);
-	return IM_COL32(r, g, b, static_cast<int>(clamped * 255.0f + 0.5f));
+	const float clamped = std::isfinite(a) ? std::clamp(a / 255.0f, 0.0f, 1.0f) : 0.0f;
+	return IM_COL32(std::clamp(r, 0, 255), std::clamp(g, 0, 255), std::clamp(b, 0, 255),
+					static_cast<int>(clamped * 255.0f + 0.5f));
 }
 
 ImU32 mixColor(ImU32 from, ImU32 to, float t) {
@@ -225,6 +227,24 @@ std::string glfwKeyName(int key) {
 		return "Right Super";
 	case keys::MENU:
 		return "Menu";
+	case keys::WORLD_1:
+		return "World 1";
+	case keys::WORLD_2:
+		return "World 2";
+	case keys::KP_DECIMAL:
+		return "Num .";
+	case keys::KP_DIVIDE:
+		return "Num /";
+	case keys::KP_MULTIPLY:
+		return "Num *";
+	case keys::KP_SUBTRACT:
+		return "Num -";
+	case keys::KP_ADD:
+		return "Num +";
+	case keys::KP_ENTER:
+		return "Num Enter";
+	case keys::KP_EQUAL:
+		return "Num =";
 	default:
 		break;
 	}

@@ -8,6 +8,7 @@ interface Module {
 	val section: String?
 	val settingsOnly: Boolean
 	val defaultEnabled: Boolean
+	val supportsHoldBind: Boolean
 	val settings: List<SettingSpec>
 }
 
@@ -20,6 +21,7 @@ data class GenericModule(
 	override val settings: List<SettingSpec>,
 	override val section: String? = null,
 	override val settingsOnly: Boolean = false,
+	override val supportsHoldBind: Boolean = false,
 ) : Module
 
 class ModuleState(val module: Module) {
@@ -40,7 +42,7 @@ class ModuleState(val module: Module) {
 
 	fun number(id: String): Double = (value(id) as? Number)?.toDouble() ?: 0.0
 
-	fun range(id: String): IntRange = value(id) as IntRange
+	fun range(id: String): IntRange = (value(id) as? IntRange) ?: 0..0
 
 	fun int(id: String): Int = (value(id) as? Number)?.toInt() ?: 0
 
@@ -49,10 +51,11 @@ class ModuleState(val module: Module) {
 	}
 
 	fun bind(key: Int, hold: Boolean): Boolean {
-		if (module.settingsOnly || key < 0 || (bindKey == key && holdBind == hold)) return false
+		val nextHold = module.supportsHoldBind && hold
+		if (module.settingsOnly || key < 0 || (bindKey == key && holdBind == nextHold)) return false
 		held = false
 		bindKey = key
-		holdBind = hold
+		holdBind = nextHold
 		return true
 	}
 
@@ -65,6 +68,7 @@ class ModuleState(val module: Module) {
 	}
 
 	fun load(enabled: Boolean, stored: Map<String, Any>) {
+		held = false
 		setEnabled(enabled)
 		for (spec in module.settings) {
 			val raw = stored[spec.id] ?: continue

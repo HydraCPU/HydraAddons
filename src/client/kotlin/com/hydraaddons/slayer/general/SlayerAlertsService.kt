@@ -1,15 +1,15 @@
 package com.hydraaddons.slayer.general
 
 import com.hydraaddons.gui.HudAlertSource
-import com.hydraaddons.module.ModuleRegistry
+import com.hydraaddons.ModuleRegistry
 
 object SlayerAlertsService : HudAlertSource {
 	private val state = requireNotNull(ModuleRegistry.state(SlayerAlertsModule.ID))
 	private val alerts = SlayerAlerts()
 
-	fun receive(message: String) {
+	fun receive(message: String, now: Long) {
 		if (!state.enabled) return
-		alerts.receive(message, System.nanoTime() / 1_000_000L, state.bool(SlayerAlertsModule.BOSS), state.bool(SlayerAlertsModule.MINIBOSS))
+		alerts.receive(message, now, state.bool(SlayerAlertsModule.BOSS), state.bool(SlayerAlertsModule.MINIBOSS))
 	}
 
 	override fun current(now: Long): SlayerAlert? {
