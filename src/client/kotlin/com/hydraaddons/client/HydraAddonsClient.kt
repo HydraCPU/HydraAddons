@@ -3,6 +3,8 @@ package com.hydraaddons.client
 import com.hydraaddons.combat.AutoClickerService
 import com.hydraaddons.gui.GuiController
 import com.hydraaddons.gui.HudAlertSource
+import com.hydraaddons.gui.HudPanel
+import com.hydraaddons.gui.HudPanelSource
 import com.hydraaddons.gui.combineAlerts
 import com.hydraaddons.gui.MenuLifecycle
 import com.hydraaddons.slayer.SlayerChatPipeline
@@ -14,6 +16,7 @@ import com.hydraaddons.slayer.general.info.SlayerInfoService
 import com.hydraaddons.slayer.voidgloom.BeaconAlertService
 import com.hydraaddons.slayer.voidgloom.BeaconAssistService
 import com.hydraaddons.slayer.voidgloom.SlayerAutoSwapService
+import com.hydraaddons.slayer.voidgloom.StageInfoService
 import net.fabricmc.api.ClientModInitializer
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLevelEvents
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
@@ -40,7 +43,23 @@ object HydraAddonsClient : ClientModInitializer, MenuLifecycle {
 		val alerts = HudAlertSource { now ->
 			combineAlerts(BeaconAlertService.current(now), SlayerAlertsService.current(now))
 		}
-		GuiController.configure(configFile, this, alerts, SlayerInfoService)
+		var lastInfo: HudPanel? = null
+		var lastStage: HudPanel? = null
+		var cachedPanels = HudPanel(false, """{"panels":[]}""")
+		val panels = object : HudPanelSource {
+			override val panel: HudPanel
+				get() {
+					val info = SlayerInfoService.panel
+					val stage = StageInfoService.panel
+					if (info !== lastInfo || stage !== lastStage) {
+						lastInfo = info
+						lastStage = stage
+						cachedPanels = HudPanel(info.visible || stage.visible, """{"panels":[${info.json},${stage.json}]}""")
+					}
+					return cachedPanels
+				}
+		}
+		GuiController.configure(configFile, this, alerts, panels)
 		HydraCommands.register(GuiController::requestOpen)
 		ClientTickEvents.START_CLIENT_TICK.register { ForeignBossEvents.beginTick() }
 		ClientTickEvents.END_CLIENT_TICK.register { SlayerInfoService.tick() }

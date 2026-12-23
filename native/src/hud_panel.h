@@ -12,14 +12,18 @@ struct HudRow {
 };
 
 struct HudPanel {
+	std::string id = "slayer_info";
+	std::string style = "card";
 	std::string title = "Slayer Info";
 	std::string status = "Idle";
 	std::vector<HudRow> rows;
+	std::vector<std::string> lines;
 	ImVec2 anchor{};
 	bool visible = false;
 	bool background = true;
 
 	void load(const std::string& json);
+	static void loadPanels(const std::string& json, std::vector<HudPanel>& out);
 };
 
 struct HudEditor {

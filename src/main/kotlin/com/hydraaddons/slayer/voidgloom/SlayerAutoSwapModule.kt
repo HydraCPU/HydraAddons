@@ -10,6 +10,7 @@ object SlayerAutoSwapModule {
 	const val DELAY_MS = "delay_ms"
 	const val OTHER_BOSSES = "other_bosses"
 	const val AUTO_ATOMSPLIT = "auto_atomsplit"
+	const val ATOMSPLIT_MINIBOSSES = "atomsplit_minibosses"
 	const val TO_KATANA = "to_katana_ms"
 	const val USE_TICKS = "use_ticks_range"
 	const val BACK = "return_ms"
@@ -38,6 +39,7 @@ object SlayerAutoSwapModule {
 			SettingSpec.Range(DELAY_MS, "Delay", delayBounds, 0..0, unit = "ms"),
 			SettingSpec.Toggle(OTHER_BOSSES, "Other bosses", true),
 			SettingSpec.Toggle(AUTO_ATOMSPLIT, "Auto Atomsplit", false),
+			SettingSpec.Toggle(ATOMSPLIT_MINIBOSSES, "Minibosses", false),
 			SettingSpec.Range(TO_KATANA, "Swap to Katana", delayBounds, 50..100, unit = "ms"),
 			SettingSpec.Range(USE_TICKS, "Use delay (ticks)", 0..2, 0..2),
 			SettingSpec.Range(BACK, "Swap back", delayBounds, 50..100, unit = "ms"),

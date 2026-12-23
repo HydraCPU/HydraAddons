@@ -7,19 +7,42 @@ namespace hydra {
 
 using json = nlohmann::json;
 
-void HudPanel::load(const std::string& text) {
-	const auto data = nlohmann::ordered_json::parse(text);
+static HudPanel parsePanel(const nlohmann::ordered_json& data) {
 	HudPanel next;
-	next.title = data.at("title").get<std::string>();
-	next.status = data.at("status").get<std::string>();
+	next.id = data.value("id", std::string{"slayer_info"});
+	next.style = data.value("style", std::string{"card"});
 	next.visible = data.at("visible").get<bool>();
 	next.background = data.at("background").get<bool>();
 	const float ax = data.at("x").get<int>() / 10000.f;
 	const float ay = data.at("y").get<int>() / 10000.f;
 	next.anchor = {std::isfinite(ax) ? std::clamp(ax, 0.f, 1.f) : 0.f,
 				   std::isfinite(ay) ? std::clamp(ay, 0.f, 1.f) : 0.f};
-	for (const auto& [key, value] : data.at("rows").items()) next.rows.push_back({key, value.get<std::string>()});
-	*this = std::move(next);
+	if (next.style == "compact") {
+		if (data.contains("lines")) {
+			for (const auto& line : data.at("lines")) next.lines.push_back(line.get<std::string>());
+		}
+	} else {
+		next.title = data.at("title").get<std::string>();
+		next.status = data.at("status").get<std::string>();
+		for (const auto& [key, value] : data.at("rows").items()) next.rows.push_back({key, value.get<std::string>()});
+	}
+	return next;
+}
+
+void HudPanel::load(const std::string& text) {
+	const auto data = nlohmann::ordered_json::parse(text);
+	*this = parsePanel(data);
+}
+
+void HudPanel::loadPanels(const std::string& text, std::vector<HudPanel>& out) {
+	const auto data = nlohmann::ordered_json::parse(text);
+	std::vector<HudPanel> next;
+	if (data.contains("panels") && data.at("panels").is_array()) {
+		for (const auto& entry : data.at("panels")) next.push_back(parsePanel(entry));
+	} else {
+		next.push_back(parsePanel(data));
+	}
+	out.swap(next);
 }
 
 static SettingUi readSetting(const json& s) {

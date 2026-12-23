@@ -10,11 +10,14 @@ import com.hydraaddons.slayer.general.SlayerVisibilityPolicy
 import com.hydraaddons.slayer.tarantula.CocoonEspService
 import com.hydraaddons.slayer.voidgloom.BeaconTracker
 import com.hydraaddons.slayer.voidgloom.GuardianBeam
+import com.hydraaddons.slayer.voidgloom.PlayerActivity
 import com.hydraaddons.slayer.voidgloom.SlayerAutoSwapService
+import com.hydraaddons.slayer.voidgloom.StageInfoService
 import com.hydraaddons.slayer.voidgloom.VoidgloomCandidates
 import com.hydraaddons.slayer.voidgloom.VoidgloomLaser
 import com.hydraaddons.slayer.voidgloom.VoidgloomNametag
 import com.hydraaddons.slayer.wolf.SlayerWolves
+import com.hydraaddons.util.monotonicMillis
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.player.RemotePlayer
@@ -33,15 +36,18 @@ import java.util.UUID
 object SlayerTracker {
 	private const val OWNER_SCAN_MARGIN = 16.0
 	private val empty = SlayerSnapshot()
+	private val activity = PlayerActivity()
 	@Volatile var snapshot = empty
 		private set
 
 	fun clear() {
 		snapshot = empty
+		activity.clear()
 		SlayerEncounterService.clear()
 		SlayerFocusService.clear()
 		SlayerAlertsService.clear()
 		SlayerAutoSwapService.clear()
+		StageInfoService.clear()
 		BeaconTracker.clear()
 		CocoonEspService.clear()
 	}
@@ -51,14 +57,23 @@ object SlayerTracker {
 		val level = mc.level ?: return clear()
 		val player = mc.player ?: return clear()
 		if (!player.isAlive) return clear()
-		BeaconTracker.tick(level, player)
-		CocoonEspService.tick(level, player)
+		val playerActive = activity.isActive(
+			monotonicMillis(),
+			SlayerAutoSwapService.hasPlayerInput(mc),
+			player.yRot,
+			player.xRot,
+		)
+		BeaconTracker.tick(level, player, playerActive)
+		CocoonEspService.tick(level, player, playerActive)
 		val focus = SlayerFocusService.beginTick()
 		val esp = SlayerEspService.settings()
 		val tracers = SlayerTracersService.selection()
 		val swapEncounter = SlayerAutoSwapService.encounter()
-		if (focus == null && esp == null && tracers == null && swapEncounter == null) {
+		val stageEnabled = StageInfoService.isEnabled()
+		val needVoidgloom = swapEncounter != null || stageEnabled
+		if (focus == null && esp == null && tracers == null && !needVoidgloom) {
 			SlayerAutoSwapService.tick(mc, null, null)
+			StageInfoService.tick(mc, null, null, false)
 			return
 		}
 		val ownership = ownerLabels(level, player.boundingBox.inflate(SlayerVisibilityPolicy.RADIUS + OWNER_SCAN_MARGIN))
@@ -66,13 +81,22 @@ object SlayerTracker {
 		val wolves = focus?.wolves
 		wolves?.retain { level.getEntity(it)?.isAlive == true }
 		val targets = mutableMapOf<Int, SlayerEspTarget>()
-		val tracerTargets = mutableMapOf<Int, UUID>()
+		val tracerTargets = mutableMapOf<Int, SlayerEspTarget>()
 		val roles = mutableMapOf<Int, SlayerRole>()
 		val nearby = mutableListOf<SlayerTarget>()
-		val candidates = swapEncounter?.let {
-			VoidgloomCandidates(playerName, SlayerAutoSwapService.trackedBoss, SlayerAutoSwapService.allowsOtherBosses())
-		}
-		val beams = if (swapEncounter != null) mutableListOf<GuardianBeam>() else null
+		val swapAllowOther = SlayerAutoSwapService.allowsOtherBosses()
+		val stageAllowOther = StageInfoService.allowsOtherBosses()
+		val swapCandidates = if (swapEncounter != null) {
+			VoidgloomCandidates(playerName, SlayerAutoSwapService.trackedBoss, swapAllowOther)
+		} else null
+		val stageCandidates = if (stageEnabled) {
+			VoidgloomCandidates(playerName, StageInfoService.trackedBoss, stageAllowOther)
+		} else null
+		val wantsMiniboss = swapEncounter != null && SlayerAutoSwapService.allowsMinibosses()
+		val trackedMiniboss = if (wantsMiniboss) SlayerAutoSwapService.trackedMiniboss else null
+		var minibossUuid: UUID? = null
+		var minibossDistance = Double.POSITIVE_INFINITY
+		val beams = if (needVoidgloom) mutableListOf<GuardianBeam>() else null
 		for (mob in level.entitiesForRendering()) {
 			if (mob !is LivingEntity || (mob !is Mob && mob !is RemotePlayer)) continue
 			if (!mob.isAlive) continue
@@ -80,7 +104,7 @@ object SlayerTracker {
 			if (beams != null && mob is Guardian && mob.hasActiveAttackTarget()) {
 				beams.add(GuardianBeam(mob.rootVehicle.id, mob.activeAttackTarget?.rootVehicle?.id, mob.x, mob.y, mob.z))
 			}
-			val swapEnderman = swapEncounter != null && mob is EnderMan
+			val swapEnderman = needVoidgloom && mob is EnderMan
 			val distanceSq = if (focus != null || swapEnderman) mob.distanceToSqr(player) else Double.POSITIVE_INFINITY
 			val inSlayerRange = distanceSq <= SlayerVisibilityPolicy.RADIUS_SQUARED
 			val inFocusRange = focus != null && inSlayerRange
@@ -94,11 +118,22 @@ object SlayerTracker {
 			if (esp != null && SlayerEspPolicy.shouldHighlight(target.role, esp)) {
 				targets[mob.id] = SlayerEspTarget(mob.uuid, target.role)
 			}
-			if (tracers?.includes(target) == true) tracerTargets[mob.id] = mob.uuid
+			if (tracers?.includes(target) == true) tracerTargets[mob.id] = SlayerEspTarget(mob.uuid, target.role)
 			val wolfMemory = wolves?.takeIf { mob is Wolf }
 			val needsOwner = inFocusRange || (inSwapRange && target.bossName == VoidgloomNametag.BOSS_NAME)
 			val focusTarget = if (needsOwner) resolveOwnership(level, mob, target, wolfMemory, ownership) else target
-			if (inSwapRange) candidates?.add(mob.uuid, focusTarget, distanceSq)
+			if (inSwapRange) {
+				swapCandidates?.add(mob.uuid, focusTarget, distanceSq)
+				stageCandidates?.add(mob.uuid, focusTarget, distanceSq)
+				if (wantsMiniboss && distanceSq <= SlayerBossScope.OTHER_RADIUS_SQUARED &&
+					target.role == SlayerRole.MINIBOSS && target.family == SlayerFamily.VOIDGLOOM) {
+					val keepTracked = mob.uuid == trackedMiniboss
+					if (minibossUuid == null || keepTracked || (minibossUuid != trackedMiniboss && distanceSq < minibossDistance)) {
+						minibossUuid = mob.uuid
+						minibossDistance = distanceSq
+					}
+				}
+			}
 			if (!inFocusRange) continue
 			val focusRole = updateFocusRole(level, mob, focusTarget, wolfMemory, playerName)
 			if (focusRole == SlayerRole.OTHER && focusTarget.role == SlayerRole.OTHER) continue
@@ -111,14 +146,19 @@ object SlayerTracker {
 			SlayerFocusService.hidden(level, player, roles, nearby, focus)
 		} else emptySet()
 		snapshot = SlayerSnapshot(targets = targets, hidden = hidden, tracerTargets = tracerTargets)
-		val selectedUuid = candidates?.selected?.uuid ?: candidates?.missingOwner
-		val laserActive = if (selectedUuid != null && !beams.isNullOrEmpty()) {
-			val bossEntity = level.getEntity(selectedUuid)
-			bossEntity != null && VoidgloomLaser.isActive(
+		fun isLaserActive(uuid: UUID?): Boolean {
+			if (uuid == null || beams.isNullOrEmpty()) return false
+			val bossEntity = level.getEntity(uuid) ?: return false
+			return VoidgloomLaser.isActive(
 				bossEntity.rootVehicle.id, bossEntity.x, bossEntity.y, bossEntity.z, beams
 			)
-		} else false
-		SlayerAutoSwapService.tick(mc, swapEncounter, candidates?.selected, candidates?.missingOwner, laserActive)
+		}
+		val swapUuid = swapCandidates?.selected?.uuid ?: swapCandidates?.missingOwner
+		val stageUuid = stageCandidates?.selected?.uuid ?: stageCandidates?.missingOwner
+		val swapLaser = isLaserActive(swapUuid)
+		val stageLaser = if (stageUuid == swapUuid) swapLaser else isLaserActive(stageUuid)
+		SlayerAutoSwapService.tick(mc, swapEncounter, swapCandidates?.selected, swapCandidates?.missingOwner, swapLaser, minibossUuid)
+		StageInfoService.tick(mc, stageCandidates?.selected, stageCandidates?.missingOwner, stageLaser, playerActive)
 	}
 
 	private fun trackMechanic(focus: SlayerMechanics, mob: LivingEntity) {

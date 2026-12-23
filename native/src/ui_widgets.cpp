@@ -6,7 +6,7 @@
 
 namespace hydra {
 
-constexpr float fieldStride = 65.f;
+constexpr float fieldStride = 56.f;
 constexpr float optionStride = 28.f;
 constexpr float optionPadding = 4.f;
 constexpr float listGap = 4.f;
@@ -16,9 +16,9 @@ static float optionListHeight(const SettingUi& setting) {
 }
 
 float rowHeight(const MenuFrame& frame, const SettingUi& setting) {
-	if (setting.type == "COLOR") return 242.f * frame.scale;
-	if (setting.type == "TOGGLE" || setting.type == "POSITION") return 46.f * frame.scale;
-	if (setting.type == "RANGE" || setting.type == "SLIDER") return 54.f * frame.scale;
+	if (setting.type == "COLOR") return 228.f * frame.scale;
+	if (setting.type == "TOGGLE" || setting.type == "POSITION") return 36.f * frame.scale;
+	if (setting.type == "RANGE" || setting.type == "SLIDER") return 46.f * frame.scale;
 	if (setting.type != "DROPDOWN" || setting.options.empty()) return fieldStride * frame.scale;
 	return (fieldStride + listGap * setting.expansion + optionListHeight(setting)) * frame.scale;
 }
@@ -50,11 +50,11 @@ static void toggle(MenuFrame& frame, const PanelLayout& panel, ModuleUi& module,
 
 static void keybind(MenuFrame& frame, const PanelLayout& panel, ModuleUi& module, SettingUi& setting, float rowY,
 					const std::string& animationKey) {
-	const float labelCenter = rowY + 10.0f * frame.scale;
+	const float labelCenter = rowY + 9.0f * frame.scale;
 	drawCenteredText(frame.drawList, frame.regular, frame.labelSize, ImVec2(panel.contentX, labelCenter),
 					 frame.textMuted, setting.label.c_str());
-	const ImVec2 boxMin(panel.contentX, rowY + 23.0f * frame.scale);
-	const ImVec2 boxMax(panel.contentX + panel.contentWidth, rowY + 51.0f * frame.scale);
+	const ImVec2 boxMin(panel.contentX, rowY + 21.0f * frame.scale);
+	const ImVec2 boxMax(panel.contentX + panel.contentWidth, rowY + 49.0f * frame.scale);
 	const bool inList = frame.mouse.y >= panel.listTop && frame.mouse.y < panel.listBottom;
 	const bool hovered = inList && inRect(frame.mouse, boxMin, boxMax);
 	const bool listening = frame.state.captureModule == module.id && frame.state.captureSetting == setting.id;
@@ -114,13 +114,13 @@ static void options(MenuFrame& frame, const PanelLayout& panel, ModuleUi& module
 
 static void dropdown(MenuFrame& frame, const PanelLayout& panel, ModuleUi& module, SettingUi& setting, float rowY,
 					 const std::string& animationKey) {
-	const float labelCenter = rowY + 10.0f * frame.scale;
+	const float labelCenter = rowY + 9.0f * frame.scale;
 	const std::string dropdownId = module.id + "\x1f" + setting.id;
 	const bool isOpen = frame.state.openDropdown == dropdownId;
 	drawCenteredText(frame.drawList, frame.regular, frame.labelSize, ImVec2(panel.contentX, labelCenter),
 					 frame.textMuted, setting.label.c_str());
-	const ImVec2 fieldMin(panel.contentX, rowY + 23.0f * frame.scale);
-	const ImVec2 fieldMax(panel.contentX + panel.contentWidth, rowY + 51.0f * frame.scale);
+	const ImVec2 fieldMin(panel.contentX, rowY + 21.0f * frame.scale);
+	const ImVec2 fieldMax(panel.contentX + panel.contentWidth, rowY + 49.0f * frame.scale);
 	const bool inList = frame.mouse.y >= panel.listTop && frame.mouse.y < panel.listBottom;
 	const bool hovered = inList && inRect(frame.mouse, fieldMin, fieldMax);
 	const float hoverAnim =
@@ -212,7 +212,7 @@ static void sliderLabel(MenuFrame& frame, const PanelLayout& panel, SettingUi& s
 static void slider(MenuFrame& frame, const PanelLayout& panel, ModuleUi& module, SettingUi& setting, float rowY,
 				   const std::string& animationKey) {
 	const bool range = setting.type == "RANGE";
-	const float trackY = rowY + 32.0f * frame.scale;
+	const float trackY = rowY + 28.0f * frame.scale;
 	const float trackH = 5.0f * frame.scale;
 	const ImVec2 trackMin(panel.contentX, trackY);
 	const ImVec2 trackMax(panel.contentX + panel.contentWidth, trackY + trackH);
@@ -240,7 +240,7 @@ static void slider(MenuFrame& frame, const PanelLayout& panel, ModuleUi& module,
 	if (activeDrag && (frame.mouseDown || frame.mouseReleased)) {
 		dragSlider(frame, panel, module, setting, range, span);
 	}
-	sliderLabel(frame, panel, setting, rowY + 10.0f * frame.scale, range);
+	sliderLabel(frame, panel, setting, rowY + 9.0f * frame.scale, range);
 	const float left = range ? xAt(setting.value) : panel.contentX;
 	const float right = xAt(range ? setting.upper : setting.value);
 	frame.drawList->AddRectFilled(trackMin, trackMax, rgba(255, 255, 255, 26 * frame.alpha), trackH * 0.5f);
@@ -260,13 +260,13 @@ static void slider(MenuFrame& frame, const PanelLayout& panel, ModuleUi& module,
 
 static void positionButton(MenuFrame& frame, const PanelLayout& panel, ModuleUi& module, SettingUi& setting, float y) {
 	const float s = frame.scale;
-	const ImVec2 min(panel.contentX, y + 8 * s);
-	const ImVec2 max(min.x + panel.contentWidth, y + 38 * s);
+	const ImVec2 min(panel.contentX, y + 3 * s);
+	const ImVec2 max(min.x + panel.contentWidth, y + 33 * s);
 	const bool over = inRect(frame.mouse, min, max) && frame.mouse.y >= panel.listTop && frame.mouse.y < panel.listBottom;
 	frame.drawList->AddRectFilled(min, max, rgba(255, 255, 255, (over ? 27 : 14) * frame.alpha), 7 * s);
 	frame.drawList->AddRect(min, max, frame.borderStrong, 7 * s);
 	const float width = frame.semibold->CalcTextSizeA(frame.labelSize, FLT_MAX, 0, setting.label.c_str()).x;
-	drawCenteredText(frame.drawList, frame.semibold, frame.labelSize, {(min.x + max.x - width) / 2, y + 23 * s},
+	drawCenteredText(frame.drawList, frame.semibold, frame.labelSize, {(min.x + max.x - width) / 2, y + 18 * s},
 					 frame.textWhite, setting.label.c_str());
 	if (over && frame.clickedLeft && !frame.clickConsumed) {
 		frame.clickConsumed = true;

@@ -20,6 +20,8 @@ object InfoPanel {
 		if (state.bool(SlayerInfoModule.SHOW_COUNT)) rows.addProperty("Boss count", count)
 		val visible = state.enabled && rows.size() > 0 && (active || !state.bool("hide_idle"))
 		val json = JsonObject().apply {
+			addProperty("id", SlayerInfoModule.ID)
+			addProperty("style", "card")
 			addProperty("visible", visible)
 			addProperty("title", "Slayer Info")
 			addProperty("status", if (active) "Active" else "Idle")

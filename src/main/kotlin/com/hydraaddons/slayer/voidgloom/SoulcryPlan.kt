@@ -31,9 +31,17 @@ class SoulcryPlan(
 		katana = -1
 	}
 
-	fun returnIfDue(now: Long, slot: Int, weaponAt: (Int) -> SlayerSwapWeapon?, select: (SlayerSwapRequest) -> Boolean): Boolean {
-		if (stage != Stage.RETURN || now < deadline) return false
-		if (slot == katana && weaponAt(slot) == SlayerSwapWeapon.ATOMSPLIT && weaponAt(bow) == SlayerSwapWeapon.TERMINATOR) {
+	fun returnIfDue(
+		now: Long,
+		slot: Int,
+		weaponAt: (Int) -> SlayerSwapWeapon?,
+		select: (SlayerSwapRequest) -> Boolean,
+		force: Boolean = false,
+	): Boolean {
+		if (stage != Stage.RETURN && !(force && stage == Stage.USE)) return false
+		if (!force && now < deadline) return false
+		if (bow in SlayerSwapPlan.HOTBAR && slot == katana &&
+			weaponAt(slot) == SlayerSwapWeapon.ATOMSPLIT && weaponAt(bow) == SlayerSwapWeapon.TERMINATOR) {
 			select(SlayerSwapRequest(katana, bow, SlayerSwapWeapon.TERMINATOR))
 		}
 		cancel()

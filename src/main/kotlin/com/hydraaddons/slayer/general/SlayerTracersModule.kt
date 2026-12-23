@@ -12,6 +12,9 @@ import com.hydraaddons.slayer.SlayerTarget
 
 object SlayerTracersModule {
 	const val ID = "slayer_tracers"
+	const val BOSS_COLOR = "boss_color"
+	const val MINIBOSS_COLOR = "miniboss_color"
+	private const val LINE_ALPHA = 0xD9000000.toInt()
 	private val minibossFamilies = SlayerFamily.entries.filter(SlayerNames::hasMinibosses).toSet()
 
 	private fun bossId(family: SlayerFamily) = "${family.name.lowercase()}_boss"
@@ -29,8 +32,20 @@ object SlayerTracersModule {
 				add(SettingSpec.Toggle(bossId(family), "${family.displayName} Boss", true))
 				if (family in minibossFamilies) add(SettingSpec.Toggle(minibossId(family), "${family.displayName} Minibosses", true))
 			}
-		},
+		} + listOf(
+			SettingSpec.Color(BOSS_COLOR, "Boss Color", 0xFFFFFF),
+			SettingSpec.Color(MINIBOSS_COLOR, "Miniboss Color", 0xFFFFFF),
+		),
 	)
+
+	fun lineColor(state: ModuleState, role: SlayerRole): Int {
+		val colorId = when (role) {
+			SlayerRole.BOSS -> BOSS_COLOR
+			SlayerRole.MINIBOSS -> MINIBOSS_COLOR
+			else -> return LINE_ALPHA or 0xFFFFFF
+		}
+		return LINE_ALPHA or (state.int(colorId) and 0xFFFFFF)
+	}
 
 	fun selection(state: ModuleState): SlayerTracerSelection? = if (state.enabled) filters(state) else null
 

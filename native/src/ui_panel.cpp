@@ -19,8 +19,8 @@ PanelLayout::PanelLayout(MenuFrame& frame) {
 	padding = 20.0f * frame.scale;
 	contentX = min.x + padding;
 	contentWidth = width - padding * 2.0f;
-	listTop = frame.dividerY + 8.0f * frame.scale;
-	listBottom = max.y - 14.0f * frame.scale;
+	listTop = frame.dividerY + 4.0f * frame.scale;
+	listBottom = max.y - 12.0f * frame.scale;
 }
 
 static void drawHeader(MenuFrame& frame, const PanelLayout& panel, ModuleUi& module) {
@@ -72,7 +72,7 @@ static void drawSettings(MenuFrame& frame, const PanelLayout& panel, ModuleUi& m
 		}
 		totalHeight += rowHeight(frame, setting);
 	}
-	totalHeight += 10.0f * frame.scale;
+	totalHeight += 6.0f * frame.scale;
 
 	if (!frame.state.openModule.empty() && inRect(frame.mouse, ImVec2(panel.min.x, panel.listTop), ImVec2(panel.max.x, panel.listBottom)) &&
 		frame.io.MouseWheel != 0.0f) {
@@ -83,7 +83,7 @@ static void drawSettings(MenuFrame& frame, const PanelLayout& panel, ModuleUi& m
 	frame.state.panelScroll +=
 		(frame.state.panelScrollTarget - frame.state.panelScroll) * (1.0f - std::exp(-18.0f * frame.deltaTime));
 
-	float rowY = panel.listTop + 4.0f * frame.scale - frame.state.panelScroll;
+	float rowY = panel.listTop + 2.0f * frame.scale - frame.state.panelScroll;
 	for (auto& setting : module.settings) {
 		const float height = rowHeight(frame, setting);
 		if (rowY + height >= panel.listTop && rowY <= panel.listBottom)

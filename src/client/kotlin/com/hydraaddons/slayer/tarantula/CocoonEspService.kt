@@ -1,6 +1,7 @@
 package com.hydraaddons.slayer.tarantula
 
 import com.hydraaddons.ModuleRegistry
+import com.hydraaddons.slayer.SlayerBossScope
 import com.hydraaddons.slayer.SlayerLabelLocation
 import com.hydraaddons.slayer.SlayerLabelStand
 import com.hydraaddons.slayer.SlayerOwnerLookup
@@ -30,19 +31,39 @@ object CocoonEspService {
 		schedule.clear()
 	}
 
-	fun tick(level: ClientLevel, player: LocalPlayer) {
+	fun tick(level: ClientLevel, player: LocalPlayer, playerActive: Boolean = false) {
 		if (!state.enabled) return clear()
 		val ownOnly = state.int(CocoonEspModule.TARGET) == CocoonEspModule.TARGET_OWN
-		val encounter = if (ownOnly) SlayerEncounterService.tarantula() ?: return clear() else null
+		val ownEncounter = SlayerEncounterService.tarantula()
+		if (ownOnly && ownEncounter == null) return clear()
 		val hadBoxes = boxes.isNotEmpty()
-		if (!schedule.due(encounter, hadBoxes)) return
+		if (!schedule.due(ownEncounter, hadBoxes)) return
 
 		val area = player.boundingBox.inflate(CocoonDetector.SCAN_RADIUS)
 		val stands = level.getEntitiesOfClass(ArmorStand::class.java, area) { it.isAlive }
 		val detected = detect(stands)
-		boxes = if (ownOnly && detected.isNotEmpty()) {
-			filterOwned(level, area, player.gameProfile.name(), detected, stands)
-		} else detected
+		boxes = when {
+			detected.isEmpty() -> emptyList()
+			ownOnly -> filterOwned(level, area, player.gameProfile.name(), detected, stands)
+			else -> {
+				val ownBoxes = if (ownEncounter != null) {
+					filterOwned(level, area, player.gameProfile.name(), detected, stands)
+				} else emptyList()
+				if (!playerActive) {
+					ownBoxes
+				} else {
+					val ownSet = ownBoxes.toHashSet()
+					val playerPos = player.position()
+					detected.filter { box ->
+						box in ownSet || SlayerBossScope.allows(
+							isOwned = false,
+							box.center.distanceToSqr(playerPos),
+							isActive = true,
+						)
+					}
+				}
+			}
+		}
 		if (ownOnly && hadBoxes && detected.isNotEmpty() && boxes.isEmpty()) schedule.clear()
 	}
 

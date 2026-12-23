@@ -35,6 +35,8 @@ data class SlayerTarget(
 	val voidgloomPhase: VoidgloomPhase? = null,
 	val voidgloomPhasesConflict: Boolean = false,
 	val voidgloomLabel: String? = null,
+	val voidgloomStatus: String? = null,
+	val voidgloomTier: Int? = null,
 )
 
 data class SlayerOwnerLabel(

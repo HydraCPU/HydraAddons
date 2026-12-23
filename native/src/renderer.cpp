@@ -340,7 +340,7 @@ std::string render(int width, int height, float mouseX, float mouseY, VkFormat f
 	if (!g.backendReady || g.glMode != expectGl) return {};
 	const bool menu = g.app.isOpenRequested();
 	const bool hasAlert = !alert.text.empty() && std::isfinite(alert.alpha) && alert.alpha > 0.f;
-	if ((!menu && !hasAlert && !g.app.menu().panel.visible && !g.app.menu().editor.active()) || width <= 0 || height <= 0) {
+	if ((!menu && !hasAlert && !g.app.menu().anyHudVisible() && !g.app.menu().editor.active()) || width <= 0 || height <= 0) {
 		g.lastFrameMenu = false;
 		return {};
 	}
@@ -413,10 +413,29 @@ void invalidateSwapchain() {
 
 void setPanelData(const std::string& json) {
 	std::lock_guard lock(g.mutex);
-	const auto previousAnchor = g.app.menu().panel.anchor;
-	const bool editing = g.app.menu().editor.active();
-	g.app.menu().panel.load(json);
-	if (editing) g.app.menu().panel.anchor = previousAnchor;
+	auto& menu = g.app.menu();
+	std::unordered_map<std::string, ImVec2> previousAnchors;
+	const bool editing = menu.editor.active();
+	if (editing) {
+		previousAnchors[menu.panel.id] = menu.panel.anchor;
+		for (const auto& extra : menu.extraPanels) previousAnchors[extra.id] = extra.anchor;
+	}
+	std::vector<HudPanel> nextPanels;
+	HudPanel::loadPanels(json, nextPanels);
+	if (nextPanels.empty()) {
+		menu.panel = HudPanel{};
+		menu.extraPanels.clear();
+		return;
+	}
+	menu.panel = std::move(nextPanels.front());
+	menu.extraPanels.clear();
+	for (std::size_t i = 1; i < nextPanels.size(); ++i) menu.extraPanels.push_back(std::move(nextPanels[i]));
+	if (editing) {
+		if (auto it = previousAnchors.find(menu.panel.id); it != previousAnchors.end()) menu.panel.anchor = it->second;
+		for (auto& extra : menu.extraPanels) {
+			if (auto it = previousAnchors.find(extra.id); it != previousAnchors.end()) extra.anchor = it->second;
+		}
+	}
 }
 
 void setSchema(const std::string& json) {

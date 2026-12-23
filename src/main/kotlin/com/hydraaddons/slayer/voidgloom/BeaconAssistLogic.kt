@@ -180,17 +180,21 @@ class BeaconCastPlan(private val random: Random = Random()) {
 	private var castedBeacon: BlockPos? = null
 	private var dueTick: Int? = null
 	private var attempts = 0
-	private var retryAfter = 0
+	private var nextCastAtMs = Long.MIN_VALUE
 
 	private companion object {
 		const val MAX_ATTEMPTS = 2
-		const val RETRY_TICKS = 4
+		const val COOLDOWN_MS = 1000L
+	}
+
+	fun clear() {
+		reset()
+		nextCastAtMs = Long.MIN_VALUE
 	}
 
 	fun reset() {
 		lastBeacon = null
 		attempts = 0
-		retryAfter = 0
 		castedBeacon = null
 		dueTick = null
 	}
@@ -206,7 +210,14 @@ class BeaconCastPlan(private val random: Random = Random()) {
 		dueTick = null
 	}
 
-	fun step(tick: Int, beacon: BlockPos?, canCast: Boolean, aimed: Boolean, delayRange: IntRange): Boolean {
+	fun step(
+		tick: Int,
+		beacon: BlockPos?,
+		canCast: Boolean,
+		aimed: Boolean,
+		delayRange: IntRange,
+		nowMs: Long = tick * 50L,
+	): Boolean {
 		if (beacon != lastBeacon) {
 			reset()
 			lastBeacon = beacon?.immutable()
@@ -217,9 +228,9 @@ class BeaconCastPlan(private val random: Random = Random()) {
 			return false
 		}
 		val targetTick = dueTick ?: (tick + sampleDelay(delayRange)).also { dueTick = it }
-		if (tick < targetTick || tick < retryAfter) return false
+		if (tick < targetTick || nowMs < nextCastAtMs) return false
 		attempts++
-		retryAfter = tick + RETRY_TICKS
+		nextCastAtMs = nowMs + COOLDOWN_MS
 		dueTick = null
 		return true
 	}

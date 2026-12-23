@@ -7,5 +7,5 @@ data class SlayerEspTarget(val uuid: UUID, val role: SlayerRole)
 data class SlayerSnapshot(
 	val targets: Map<Int, SlayerEspTarget> = emptyMap(),
 	val hidden: Set<UUID> = emptySet(),
-	val tracerTargets: Map<Int, UUID> = emptyMap(),
+	val tracerTargets: Map<Int, SlayerEspTarget> = emptyMap(),
 )

@@ -89,7 +89,15 @@ struct ModuleSearch {
 struct MenuState {
 	ModuleSearch search;
 	HudPanel panel;
+	std::vector<HudPanel> extraPanels;
 	HudEditor editor;
+	bool anyHudVisible() const {
+		if (panel.visible) return true;
+		for (const auto& extra : extraPanels) {
+			if (extra.visible) return true;
+		}
+		return false;
+	}
 	void toggle(ModuleUi& module);
 	void loadSchema(const std::string& text);
 	std::string collectEvents();

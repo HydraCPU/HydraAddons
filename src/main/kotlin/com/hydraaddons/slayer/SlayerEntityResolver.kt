@@ -97,11 +97,14 @@ object SlayerEntityResolver {
 			count = offset
 		}
 		if (match == null && owner == null && !ownershipAmbiguous) return ordinary
-		val voidgloomPhase = if (match?.name != VoidgloomNametag.BOSS_NAME || linkedPhasesConflict) null
-		else if (nameOffset > 0) linkedPhase else name?.let(VoidgloomNametag::phase)
-		val voidgloomLabel = if (match?.name == VoidgloomNametag.BOSS_NAME && voidgloomPhase == null && !linkedPhasesConflict) {
+		val rawVoidgloom = if (match?.name == VoidgloomNametag.BOSS_NAME) {
 			if (nameOffset > 0) linkedVoidgloomRaw else name
 		} else null
+		val voidgloomPhase = if (match?.name != VoidgloomNametag.BOSS_NAME || linkedPhasesConflict) null
+		else if (nameOffset > 0) linkedPhase else name?.let(VoidgloomNametag::phase)
+		val voidgloomLabel = if (voidgloomPhase == null && !linkedPhasesConflict) rawVoidgloom else null
+		val voidgloomStatus = if (linkedPhasesConflict) null else rawVoidgloom?.let(VoidgloomNametag::statusText)
+		val voidgloomTier = rawVoidgloom?.let(VoidgloomNametag::tier)
 		return SlayerTarget(
 			role = match?.role ?: SlayerRole.OTHER,
 			bossName = match?.takeIf { it.role == SlayerRole.BOSS }?.name,
@@ -115,6 +118,8 @@ object SlayerEntityResolver {
 			voidgloomPhase = voidgloomPhase,
 			voidgloomPhasesConflict = linkedPhasesConflict,
 			voidgloomLabel = voidgloomLabel,
+			voidgloomStatus = voidgloomStatus,
+			voidgloomTier = voidgloomTier,
 		)
 	}
 }

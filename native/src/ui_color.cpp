@@ -93,9 +93,9 @@ static void drawSpectrum(MenuFrame& frame, const ColorPicker& picker, ImVec2 min
 
 void drawColorPicker(MenuFrame& frame, const PanelLayout& panel, ModuleUi& module, SettingUi& setting, float rowY) {
 	const float s = frame.scale;
-	const ImVec2 min(panel.contentX, rowY + 36 * s);
-	const ImVec2 max(min.x + panel.contentWidth, rowY + 169 * s);
-	const float hueY = rowY + 189 * s;
+	const ImVec2 min(panel.contentX, rowY + 30 * s);
+	const ImVec2 max(min.x + panel.contentWidth, rowY + 158 * s);
+	const float hueY = rowY + 178 * s;
 	auto& state = frame.state;
 	auto& picker = state.pickers[module.id + "|" + setting.id];
 	const int safeValue = std::isfinite(setting.value) ? (static_cast<int>(std::llround(setting.value)) & 0xFFFFFF) : 0xFFFFFF;
@@ -122,8 +122,8 @@ void drawColorPicker(MenuFrame& frame, const PanelLayout& panel, ModuleUi& modul
 		}
 		picker.updateRgb();
 	}
-	drawPresets(frame, panel, picker, rowY + 221 * s);
-	drawHeader(frame, panel, setting, rowY + 12 * s, picker.rgb);
+	drawPresets(frame, panel, picker, rowY + 208 * s);
+	drawHeader(frame, panel, setting, rowY + 10 * s, picker.rgb);
 	drawSpectrum(frame, picker, min, max, hueY);
 	if (picker.rgb != setting.value) {
 		setting.value = picker.rgb;

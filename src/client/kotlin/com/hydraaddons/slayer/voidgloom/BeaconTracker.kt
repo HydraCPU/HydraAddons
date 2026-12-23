@@ -1,6 +1,7 @@
 package com.hydraaddons.slayer.voidgloom
 
 import com.hydraaddons.util.monotonicMillis
+import com.hydraaddons.slayer.SlayerBossScope
 import com.hydraaddons.slayer.SlayerTracker
 import com.hydraaddons.slayer.SlayerEncounterService
 import net.minecraft.client.multiplayer.ClientLevel
@@ -32,7 +33,7 @@ object BeaconTracker {
 		BeaconAssistService.clear()
 	}
 
-	fun tick(level: ClientLevel, player: LocalPlayer) {
+	fun tick(level: ClientLevel, player: LocalPlayer, playerActive: Boolean = false) {
 		val active = BeaconEspService.isEnabled() || BeaconTracerService.isEnabled() ||
 			BeaconAlertService.isEnabled() || BeaconAssistService.isEnabled()
 		val needOther = BeaconEspService.allowsOtherBosses() || BeaconTracerService.allowsOtherBosses() ||
@@ -44,7 +45,7 @@ object BeaconTracker {
 			track.clear()
 			encounter = current
 			BeaconAlertService.clear()
-			BeaconAssistService.clear()
+			BeaconAssistService.clearBeacon()
 		}
 		val time = now()
 		if (current == null) {
@@ -53,12 +54,12 @@ object BeaconTracker {
 		}
 		val previous = track.landed
 		track.expire(time)
-		if (previous != null && track.landed == null) BeaconAssistService.clear()
+		if (previous != null && track.landed == null) BeaconAssistService.clearBeacon()
 		track.landed?.let {
 			val chunk = level.chunkSource.getChunkNow(it.x shr 4, it.z shr 4)
 			if (chunk?.getBlockState(it)?.block != Blocks.BEACON) {
 				track.clear()
-				BeaconAssistService.clear()
+				BeaconAssistService.clearBeacon()
 			}
 			BeaconAlertService.update(landedBeacon(BeaconAlertService.allowsOtherBosses()), time)
 			return
@@ -77,11 +78,11 @@ object BeaconTracker {
 		}
 		val origin = track.origin
 		if (origin != null) findFlight(level, origin, time)
-		else findHolder(level, player, needOther)
+		else findHolder(level, player, needOther, playerActive)
 	}
 
-	private fun findHolder(level: ClientLevel, player: LocalPlayer, allowOther: Boolean) {
-		val nearby = level.getEntitiesOfClass(EnderMan::class.java, player.boundingBox.inflate(32.0)) {
+	private fun findHolder(level: ClientLevel, player: LocalPlayer, allowOther: Boolean, playerActive: Boolean) {
+		val nearby = level.getEntitiesOfClass(EnderMan::class.java, player.boundingBox.inflate(SlayerBossScope.OWN_RADIUS)) {
 			it.isAlive && it.carriedBlock?.block == Blocks.BEACON
 		}
 		val playerName = player.gameProfile.name()
@@ -92,7 +93,7 @@ object BeaconTracker {
 			if (track.holdAny(boss.uuid, target, playerName, boss.eyePosition, allowOther = false)) return
 			if (allowOther && VoidgloomObservation.any(boss.uuid, target, playerName) != null) {
 				val distance = boss.distanceToSqr(player)
-				if (distance < foreignDistance) {
+				if (SlayerBossScope.allows(isOwned = false, distance, playerActive) && distance < foreignDistance) {
 					foreignDistance = distance
 					foreignCandidate = boss to target
 				}
@@ -125,7 +126,7 @@ object BeaconTracker {
 			val time = now()
 			val hadLanded = track.landed != null
 			track.block(pos, beacon, time)
-			if (hadLanded && track.landed == null) BeaconAssistService.clear()
+			if (hadLanded && track.landed == null) BeaconAssistService.clearBeacon()
 			BeaconAlertService.update(landedBeacon(BeaconAlertService.allowsOtherBosses()), time)
 		}
 	}

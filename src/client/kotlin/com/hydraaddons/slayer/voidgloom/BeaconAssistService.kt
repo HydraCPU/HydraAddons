@@ -1,5 +1,6 @@
 package com.hydraaddons.slayer.voidgloom
 
+import com.hydraaddons.util.monotonicMillis
 import com.hydraaddons.util.skyBlockItemId
 import com.hydraaddons.gui.GuiController
 import com.hydraaddons.mixin.KeyMappingAccessor
@@ -48,9 +49,16 @@ object BeaconAssistService {
 		lastTurnNs = 0L
 	}
 
-	fun clear() {
+	fun clearBeacon() {
 		aimAssist.reset()
 		castPlan.reset()
+		lastTurnNs = 0L
+		lastSkipReason = ""
+	}
+
+	fun clear() {
+		aimAssist.reset()
+		castPlan.clear()
 		lastData = null
 		lastIsAotv = false
 		lastTurnNs = 0L
@@ -144,7 +152,7 @@ object BeaconAssistService {
 		} else if (!aimed) {
 			lastSkipReason = ""
 		}
-		if (!castPlan.step(player.tickCount, pos, canCast, aimed, state.range(BeaconAssistModule.CAST_DELAY))) {
+		if (!castPlan.step(player.tickCount, pos, canCast, aimed, state.range(BeaconAssistModule.CAST_DELAY), monotonicMillis())) {
 			return false
 		}
 		lastSkipReason = ""

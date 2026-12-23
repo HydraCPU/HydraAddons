@@ -20,7 +20,7 @@ object SlayerChatPipeline {
 		SlayerAutoSwapService.systemMessage(text)
 	}
 
-	fun overlayActionBar(content: Component) = SlayerAutoSwapService.actionBar(content.string, fromOverlay = true)
+	fun overlayActionBar(content: Component) = SlayerAutoSwapService.actionBar(content.string)
 
-	fun actionBar(content: Component) = SlayerAutoSwapService.actionBar(content.string, fromOverlay = false)
+	fun actionBar(content: Component) = SlayerAutoSwapService.actionBar(content.string)
 }

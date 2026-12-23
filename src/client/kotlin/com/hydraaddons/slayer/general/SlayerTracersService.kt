@@ -12,18 +12,19 @@ import net.minecraft.world.phys.Vec3
 import net.minecraft.world.phys.shapes.CollisionContext
 
 object SlayerTracersService {
-	private const val LINE_COLOR = 0xD9FFFFFF.toInt()
+	internal data class FrameTarget(val position: Vec3, val color: Int)
+
 	private const val LINE_WIDTH = 1.5f
 	private val state = requireNotNull(ModuleRegistry.state(SlayerTracersModule.ID))
-	private val frameTargets = RenderStateDataKey.create<MutableList<Vec3>> { "hydraaddons:slayer_tracers" }
+	private val frameTargets = RenderStateDataKey.create<MutableList<FrameTarget>> { "hydraaddons:slayer_tracers" }
 	private val selectionCache = SlayerTracerSelectionCache(state)
 
 	fun selection(): SlayerTracerSelection? = selectionCache.selection(ModuleRegistry.version)
 
 	fun collect(frame: LevelRenderState, camera: Camera, entity: Entity, rendered: EntityRenderState) {
 		if (!state.enabled) return
-		val uuid = SlayerTracker.snapshot.tracerTargets[entity.id] ?: return
-		if (entity.uuid != uuid || !entity.isAlive || rendered.isInvisible) return
+		val entry = SlayerTracker.snapshot.tracerTargets[entity.id] ?: return
+		if (entity.uuid != entry.uuid || !entity.isAlive || rendered.isInvisible) return
 		val cameraEntity = camera.entity() ?: return
 		val level = entity.level()
 		if (cameraEntity.level() !== level) return
@@ -31,8 +32,9 @@ object SlayerTracersService {
 		val point = Vec3(rendered.x, rendered.y + rendered.boundingBoxHeight * 0.5, rendered.z)
 			.add(rendered.passengerOffset ?: Vec3.ZERO)
 		if (!isUnobstructed(frame, cameraEntity, origin, point)) return
+		val target = FrameTarget(point, SlayerTracersModule.lineColor(state, entry.role))
 		val targets = frame.getData(frameTargets)
-		if (targets == null) frame.setData(frameTargets, mutableListOf(point)) else targets.add(point)
+		if (targets == null) frame.setData(frameTargets, mutableListOf(target)) else targets.add(target)
 	}
 
 	private fun isUnobstructed(frame: LevelRenderState, cameraEntity: Entity, origin: Vec3, point: Vec3): Boolean {
@@ -43,13 +45,13 @@ object SlayerTracersService {
 		return SlayerTracerOcclusion.clearPath(cameraEntity.level(), origin, point, CollisionContext.of(cameraEntity))
 	}
 
-	internal fun targets(frame: LevelRenderState): List<Vec3> =
+	internal fun targets(frame: LevelRenderState): List<FrameTarget> =
 		if (state.enabled) frame.getData(frameTargets).orEmpty() else emptyList()
 
-	internal fun emit(targets: List<Vec3>, transform: SlayerTracerProjection, start: Vec3) {
+	internal fun emit(targets: List<FrameTarget>, transform: SlayerTracerProjection, start: Vec3) {
 		for (target in targets) {
-			if (transform.contains(target) && start.distanceToSqr(target) > 1e-8) {
-				Gizmos.line(start, target, LINE_COLOR, LINE_WIDTH)
+			if (transform.contains(target.position) && start.distanceToSqr(target.position) > 1e-8) {
+				Gizmos.line(start, target.position, target.color, LINE_WIDTH)
 			}
 		}
 	}

@@ -18,6 +18,7 @@ import com.hydraaddons.slayer.voidgloom.BeaconAssistModule
 import com.hydraaddons.slayer.voidgloom.BeaconEspModule
 import com.hydraaddons.slayer.voidgloom.BeaconTracerModule
 import com.hydraaddons.slayer.voidgloom.SlayerAutoSwapModule
+import com.hydraaddons.slayer.voidgloom.StageInfoModule
 import com.hydraaddons.visuals.HideArmorModule
 import java.util.concurrent.atomic.AtomicLong
 
@@ -38,6 +39,7 @@ object ModuleRegistry {
 		BeaconTracerModule.build(),
 		BeaconAlertModule.build(),
 		BeaconAssistModule.build(),
+		StageInfoModule.build(),
 		CocoonEspModule.build(),
 	)
 	private val states: Map<String, ModuleState> = modules.associate { it.id to ModuleState(it) }

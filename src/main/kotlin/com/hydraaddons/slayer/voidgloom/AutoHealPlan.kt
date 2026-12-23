@@ -55,9 +55,18 @@ class AutoHealPlan(
 		castsInBurst = 0
 	}
 
-	fun returnIfDue(now: Long, slot: Int, select: (AutoHealSwap) -> Boolean, force: Boolean = false): Boolean {
+	fun returnIfDue(
+		now: Long,
+		slot: Int,
+		select: (AutoHealSwap) -> Boolean,
+		force: Boolean = false,
+		cooldownMs: Long? = null,
+	): Boolean {
 		if (stage != Stage.RETURN && !(force && stage == Stage.USE)) return false
 		if (!force && now < deadline) return false
+		if (force && castsInBurst > 0 && cooldownMs != null) {
+			readyAt = now + cooldownMs.coerceAtLeast(0L)
+		}
 		if (slot == healSlot && previousSlot in SlayerSwapPlan.HOTBAR && previousSlot != healSlot) {
 			val returned = select(AutoHealSwap(healSlot, previousSlot))
 			cancel()
@@ -88,10 +97,11 @@ class AutoHealPlan(
 		select: (AutoHealSwap) -> Boolean,
 		multiCast: Boolean = false,
 		needsMoreHeal: Boolean = false,
+		hasVitality: Boolean = true,
 		use: () -> Unit,
 	): Boolean {
 		if (stage == Stage.READY) {
-			if (!needsHeal || now < readyAt || targetSlot !in SlayerSwapPlan.HOTBAR || !hasItem(targetSlot)) return false
+			if (!needsHeal || !hasVitality || now < readyAt || targetSlot !in SlayerSwapPlan.HOTBAR || !hasItem(targetSlot)) return false
 			castsInBurst = 0
 			if (slot == targetSlot) {
 				previousSlot = -1
@@ -106,7 +116,7 @@ class AutoHealPlan(
 			}
 		}
 		if (stage == Stage.SELECT) {
-			if (!needsHeal || slot != previousSlot || targetSlot != healSlot || !hasItem(healSlot)) {
+			if (!needsHeal || !hasVitality || slot != previousSlot || targetSlot != healSlot || !hasItem(healSlot)) {
 				cancel()
 				return false
 			}
@@ -122,7 +132,11 @@ class AutoHealPlan(
 				cancel()
 				return false
 			}
-			if (castsInBurst > 0 && (!multiCast || !needsMoreHeal)) {
+			if (castsInBurst > 0 && (!multiCast || !needsMoreHeal || !hasVitality)) {
+				finishBurst(now, timing)
+				return false
+			}
+			if (!hasVitality) {
 				finishBurst(now, timing)
 				return false
 			}
