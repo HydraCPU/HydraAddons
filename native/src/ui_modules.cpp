@@ -272,11 +272,26 @@ void drawModules(MenuFrame& frame, const PanelLayout& panel) {
 								section->name.c_str());
 	}
 
-	const int visibleCount = static_cast<int>(
+	const int visibleModules = static_cast<int>(
 		std::count_if(frame.state.modules.begin(), frame.state.modules.end(),
 					  [&frame](const ModuleUi& module) { return frame.state.matchesSection(module); }));
+	std::vector<std::string> matchedConfigs;
+	if (searching) {
+		for (const auto& name : frame.state.configs) {
+			if (frame.state.search.matchesConfig(name)) matchedConfigs.push_back(name);
+		}
+	}
+	const int totalCount = visibleModules + static_cast<int>(matchedConfigs.size());
 	char countText[64];
-	std::snprintf(countText, sizeof(countText), "%d %s", visibleCount, visibleCount == 1 ? "MODULE" : "MODULES");
+	if (searching && !matchedConfigs.empty() && visibleModules > 0) {
+		std::snprintf(countText, sizeof(countText), "%d RESULTS", totalCount);
+	} else if (searching && !matchedConfigs.empty()) {
+		std::snprintf(countText, sizeof(countText), "%d %s", static_cast<int>(matchedConfigs.size()),
+					  matchedConfigs.size() == 1 ? "CONFIG" : "CONFIGS");
+	} else {
+		std::snprintf(countText, sizeof(countText), "%d %s", visibleModules,
+					  visibleModules == 1 ? "MODULE" : "MODULES");
+	}
 	frame.drawList->AddText(frame.regular, 9.0f * frame.scale,
 							ImVec2(contentX + frame.scale, frame.subBase - 7.2f * frame.scale), frame.textDim,
 							countText);
@@ -289,7 +304,7 @@ void drawModules(MenuFrame& frame, const PanelLayout& panel) {
 	const float cardsTop = frame.dividerY + 14.0f * frame.scale;
 	const float cardsBottom = frame.winMax.y - 14.0f * frame.scale;
 	const float listHeight = std::max(1.0f, cardsBottom - cardsTop);
-	const float totalHeight = visibleCount > 0 ? (visibleCount - 1) * rowStep + cardH + 6.0f * frame.scale : 0.0f;
+	const float totalHeight = totalCount > 0 ? (totalCount - 1) * rowStep + cardH + 6.0f * frame.scale : 0.0f;
 	if (inRect(frame.mouse, ImVec2(contentX, cardsTop), ImVec2(contentX + contentW, cardsBottom)) &&
 		frame.io.MouseWheel != 0.0f) {
 		frame.state.modulesScrollTarget -= frame.io.MouseWheel * 50.0f * frame.scale;
@@ -298,9 +313,9 @@ void drawModules(MenuFrame& frame, const PanelLayout& panel) {
 	frame.state.modulesScrollTarget = std::clamp(frame.state.modulesScrollTarget, 0.0f, maxScroll);
 	frame.state.modulesScroll +=
 		(frame.state.modulesScrollTarget - frame.state.modulesScroll) * (1.0f - std::exp(-18.0f * frame.deltaTime));
-	if ((searching || section) && visibleCount == 0) {
+	if ((searching || section) && totalCount == 0) {
 		frame.drawList->AddText(frame.regular, 12.0f * frame.scale, ImVec2(contentX, cardsTop + 6.0f * frame.scale),
-								frame.textMuted, searching ? "No matching modules" : "No modules yet");
+								frame.textMuted, searching ? "No matching modules or configs" : "No modules yet");
 	}
 	frame.drawList->PushClipRect(ImVec2(contentX - 2.0f * frame.scale, cardsTop), ImVec2(contentX + contentW + 2.0f * frame.scale, cardsBottom), true);
 	float cardY = cardsTop - frame.state.modulesScroll;
@@ -311,7 +326,23 @@ void drawModules(MenuFrame& frame, const PanelLayout& panel) {
 		}
 		cardY += rowStep;
 	}
+	bool configSelected = false;
+	for (const auto& name : matchedConfigs) {
+		if (cardY + cardH >= cardsTop && cardY <= cardsBottom) {
+			const bool inList = frame.mouse.y >= cardsTop && frame.mouse.y < cardsBottom;
+			if (drawConfigSearchRow(frame, name, ImVec2(contentX, cardY), contentW, cardH, inList)) {
+				configSelected = true;
+			}
+		}
+		cardY += rowStep;
+	}
 	frame.drawList->PopClipRect();
+	if (configSelected) {
+		frame.state.search.reset();
+		frame.state.modulesScroll = 0.0f;
+		frame.state.modulesScrollTarget = 0.0f;
+		frame.state.setPanel("");
+	}
 	if (maxScroll > 0.5f && totalHeight > 0.0f) {
 		const float trackX = contentX + contentW + 8.0f * frame.scale;
 		const float trackH = listHeight;

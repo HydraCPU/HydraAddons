@@ -57,8 +57,21 @@ void MenuState::toggle(ModuleUi& module) {
 	events.push_back({"toggle", module.id, "", module.enabled ? "1" : "0"});
 }
 
+void MenuState::clearConfigUi() {
+	creatingConfig = false;
+	configPickMode = false;
+	configNameBuf[0] = 0;
+	focusConfigInput = false;
+	renamingConfig.clear();
+	renameBuf[0] = 0;
+	focusRenameInput = false;
+	confirmDeleteConfig.clear();
+	configError.clear();
+}
+
 void MenuState::selectCategory(const CategoryUi& category) {
 	search.reset();
+	clearConfigUi();
 	if (!activeSection.empty()) lastSections[activeCategory] = activeSection;
 	activeCategory = category.id;
 	const auto saved = lastSections.find(activeCategory);
@@ -96,6 +109,10 @@ void MenuState::requestOpen(bool value) {
 	openRequested = value;
 	if (!value) {
 		search.reset();
+		clearConfigUi();
+		copiedConfig.clear();
+		copiedTimer = 0.0f;
+		configNoticeTimer = 0.0f;
 		openDropdown.clear();
 		cancelInput();
 	}
@@ -172,9 +189,14 @@ bool MenuState::onRawKey(int glfwKey, int action, bool searchShortcut) {
 	}
 	if (action != keys::PRESS || glfwKey <= 0) return false;
 	const bool escape = glfwKey == keys::ESCAPE;
-	const bool shortcut = !searchShortcut && !search.focused && std::any_of(modules.begin(), modules.end(), [glfwKey](const ModuleUi& module) {
-		return !module.menuKey.empty() && module.bindKey == glfwKey;
-	});
+	if (escape && (editingConfigInput() || !confirmDeleteConfig.empty())) {
+		clearConfigUi();
+		return true;
+	}
+	const bool shortcut = !searchShortcut && !search.focused && !editingConfigInput() &&
+		std::any_of(modules.begin(), modules.end(), [glfwKey](const ModuleUi& module) {
+			return !module.menuKey.empty() && module.bindKey == glfwKey;
+		});
 	if (escape || shortcut) {
 		if (escape && (search.focused || search.text[0])) {
 			search.reset();
@@ -225,9 +247,21 @@ void AppUi::frame(ImDrawList* drawList, ImVec2 origin, ImVec2 size, float deltaT
 	const float bindDirection = capturing ? 1.0f : -1.0f;
 	state.bindPhase = std::clamp(state.bindPhase + bindDirection * deltaTime / 0.175f, 0.0f, 1.0f);
 	drawSidebar(frame);
+	if (state.copiedTimer > 0.0f) {
+		state.copiedTimer = std::max(0.0f, state.copiedTimer - deltaTime);
+		if (state.copiedTimer == 0.0f) state.copiedConfig.clear();
+	}
+	if (state.configNoticeTimer > 0.0f) {
+		state.configNoticeTimer = std::max(0.0f, state.configNoticeTimer - deltaTime);
+		if (state.configNoticeTimer == 0.0f) state.configNotice.clear();
+	}
 	const PanelLayout panel(frame);
-	drawModules(frame, panel);
-	drawPanel(frame, panel);
+	if (state.activeCategory == "CONFIGS" && !state.search.filtering()) {
+		drawConfigs(frame);
+	} else {
+		drawModules(frame, panel);
+		drawPanel(frame, panel);
+	}
 	if (frame.clickedMiddle && !frame.clickConsumed && state.captureModule.empty()) {
 		state.onRawKey(keys::mouseKey(ImGuiMouseButton_Middle), keys::PRESS);
 	}

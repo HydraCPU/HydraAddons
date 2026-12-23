@@ -126,6 +126,31 @@ void MenuState::loadSchema(const std::string& text) {
 	}
 	categories.swap(nextCategories);
 	modules.swap(nextModules);
+	std::vector<std::string> nextConfigs;
+	for (const auto& entry : root.value("configs", json::array())) {
+		if (entry.is_string()) nextConfigs.push_back(entry.get<std::string>());
+	}
+	configs.swap(nextConfigs);
+	if (root.contains("activeConfig") && root.at("activeConfig").is_string()) {
+		activeConfig = root.at("activeConfig").get<std::string>();
+	} else {
+		activeConfig.clear();
+	}
+	if (!renamingConfig.empty() && std::find(configs.begin(), configs.end(), renamingConfig) == configs.end()) {
+		renamingConfig.clear();
+		renameBuf[0] = 0;
+		focusRenameInput = false;
+	}
+	if (!confirmDeleteConfig.empty() && std::find(configs.begin(), configs.end(), confirmDeleteConfig) == configs.end()) {
+		confirmDeleteConfig.clear();
+	}
+	const int noticeSeq = root.value("configNoticeSeq", 0);
+	if (noticeSeq > 0 && noticeSeq != configNoticeSeq) {
+		configNoticeSeq = noticeSeq;
+		configNotice = root.value("configNotice", std::string{});
+		configNoticeError = root.value("configNoticeError", false);
+		configNoticeTimer = configNotice.empty() ? 0.0f : 3.2f;
+	}
 	for (const auto& module : modules)
 		anims.try_emplace("toggle|" + module.id, module.enabled ? 1.0f : 0.0f);
 	if (categories.empty()) categories.push_back({"COMBAT", "Combat", "swords", {}});
@@ -191,6 +216,8 @@ void MenuState::loadSchema(const std::string& text) {
 		} else if (prefix == "dd") {
 			const auto inner = rest.find('\x1f');
 			stale = inner == std::string::npos || !findSetting(rest.substr(0, inner), rest.substr(inner + 1));
+		} else if (prefix == "cfghover" || prefix == "cfgbtn" || prefix == "cfgdel" || prefix == "cfgexp") {
+			stale = std::find(configs.begin(), configs.end(), rest) == configs.end();
 		} else if (prefix == "sethover" || prefix == "settoggle" || prefix == "kbhover" ||
 				   prefix == "ddhover" || prefix == "sliderhover" || prefix == "ddopt") {
 			const auto inner = rest.find('|');

@@ -102,6 +102,19 @@ void drawIcon(ImDrawList* drawList, const std::string& name, ImVec2 c, float s, 
 		drawList->AddCircle(ImVec2(c.x, c.y - h * 0.35f), s * 0.22f, col, 20, toggleHeight);
 		drawList->AddBezierQuadratic(ImVec2(c.x - h * 0.7f, c.y + h * 0.72f), ImVec2(c.x, c.y - h * 0.05f),
 									 ImVec2(c.x + h * 0.7f, c.y + h * 0.72f), col, toggleHeight);
+	} else if (name == "folder") {
+		const float left = c.x - h * 0.95f;
+		const float right = c.x + h * 0.95f;
+		const float top = c.y - h * 0.72f;
+		const float midTop = c.y - h * 0.32f;
+		const float bottom = c.y + h * 0.72f;
+		drawList->PathLineTo(ImVec2(left, bottom));
+		drawList->PathLineTo(ImVec2(left, top));
+		drawList->PathLineTo(ImVec2(c.x - h * 0.18f, top));
+		drawList->PathLineTo(ImVec2(c.x + h * 0.08f, midTop));
+		drawList->PathLineTo(ImVec2(right, midTop));
+		drawList->PathLineTo(ImVec2(right, bottom));
+		drawList->PathStroke(col, toggleHeight, ImDrawFlags_Closed);
 	} else {
 		const float y1 = c.y - h * 0.45f;
 		const float y2 = c.y;

@@ -6,4 +6,5 @@ enum class Category(val displayName: String, val iconName: String) {
 	VISUALS("Visuals", "eye"),
 	PLAYER("Player", "user"),
 	MISC("Misc", "sliders"),
+	CONFIGS("Configs", "folder"),
 }

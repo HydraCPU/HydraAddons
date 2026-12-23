@@ -15,18 +15,29 @@ internal object ConfigJson {
 	private const val SCHEMA_VERSION = 1
 	private val gson = GsonBuilder().setPrettyPrinting().create()
 
-	fun decode(text: String): Map<ModuleState, ModuleState> = decode(JsonParser.parseString(text).asJsonObject)
+	fun decode(text: String, excludeModules: Set<String> = emptySet()): Map<ModuleState, ModuleState> =
+		decode(JsonParser.parseString(text).asJsonObject, excludeModules)
 
-	fun decode(original: ByteArray): Map<ModuleState, ModuleState> = decode(parse(original))
+	fun decode(original: ByteArray, excludeModules: Set<String> = emptySet()): Map<ModuleState, ModuleState> =
+		decode(parse(original), excludeModules)
+
+	fun readActiveConfig(original: ByteArray): String? = try {
+		parse(original).get("activeConfig")?.takeIf {
+			it.isJsonPrimitive && it.asJsonPrimitive.isString
+		}?.asString
+	} catch (_: Exception) {
+		null
+	}
 
 	private fun parse(original: ByteArray): JsonObject =
 		JsonParser.parseString(original.decodeToString(throwOnInvalidSequence = true)).asJsonObject
 
-	private fun decode(root: JsonObject): Map<ModuleState, ModuleState> {
+	private fun decode(root: JsonObject, excludeModules: Set<String> = emptySet()): Map<ModuleState, ModuleState> {
 		newerVersion(root)?.let { throw NewerConfigSchema(it) }
 		val modules = requireNotNull(root.getAsJsonObject("modules"))
 		val updates = mutableMapOf<ModuleState, ModuleState>()
 		for (state in ModuleRegistry.allStates()) {
+			if (state.module.id in excludeModules) continue
 			val module = modules.getAsJsonObject(state.module.id) ?: continue
 			val enabled = module.get("enabled")?.takeUnless { it.isJsonNull }?.let(::boolean) ?: state.module.defaultEnabled
 			val settings = module.get("settings")?.takeUnless { it.isJsonNull }?.asJsonObject
@@ -46,9 +57,9 @@ internal object ConfigJson {
 		return updates
 	}
 
-	fun readForSave(original: ByteArray): JsonObject? = try {
+	fun readForSave(original: ByteArray, excludeModules: Set<String> = emptySet()): JsonObject? = try {
 		val root = parse(original)
-		decode(root)
+		decode(root, excludeModules)
 		root
 	} catch (error: NewerConfigSchema) {
 		throw error
@@ -93,10 +104,15 @@ internal object ConfigJson {
 		}
 	}
 
-	fun encode(existing: JsonObject? = null): String {
+	fun encode(
+		existing: JsonObject? = null,
+		excludeModules: Set<String> = emptySet(),
+		activeConfig: String? = null,
+	): String {
 		val root = existing?.deepCopy() ?: JsonObject()
 		val modules = root.get("modules") as? JsonObject ?: JsonObject()
 		for (state in ModuleRegistry.allStates()) {
+			if (state.module.id in excludeModules) continue
 			val module = modules.get(state.module.id) as? JsonObject ?: JsonObject()
 			if (!state.module.settingsOnly) {
 				module.addProperty("enabled", state.configuredEnabled)
@@ -114,6 +130,33 @@ internal object ConfigJson {
 			}
 			module.add("settings", settings)
 			modules.add(state.module.id, module)
+		}
+		return gson.toJson(root.apply {
+			addProperty("schemaVersion", SCHEMA_VERSION)
+			if (activeConfig != null) addProperty("activeConfig", activeConfig)
+			add("modules", modules)
+		})
+	}
+
+	fun encodeDefaults(excludeModules: Set<String> = emptySet()): String {
+		val root = JsonObject()
+		val modules = JsonObject()
+		for (state in ModuleRegistry.allStates()) {
+			if (state.module.id in excludeModules) continue
+			val fresh = ModuleState(state.module)
+			val module = JsonObject()
+			if (!fresh.module.settingsOnly) {
+				module.addProperty("enabled", fresh.configuredEnabled)
+				module.addProperty("bindKey", fresh.bindKey)
+				module.addProperty("holdBind", fresh.holdBind)
+			}
+			val settings = JsonObject()
+			for ((id, value) in fresh.snapshot()) {
+				val stored = if (value is IntRange) listOf(value.first, value.last) else value
+				settings.add(id, gson.toJsonTree(stored))
+			}
+			module.add("settings", settings)
+			modules.add(fresh.module.id, module)
 		}
 		return gson.toJson(root.apply {
 			addProperty("schemaVersion", SCHEMA_VERSION)

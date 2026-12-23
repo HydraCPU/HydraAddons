@@ -84,6 +84,8 @@ struct ModuleSearch {
 	void reset();
 	bool filtering() const { return !query.empty(); }
 	bool matches(const ModuleUi& module) const;
+	bool matchesConfig(const std::string& name) const;
+	bool exactMatch(const std::string& value) const;
 };
 
 struct MenuState {
@@ -110,6 +112,24 @@ struct MenuState {
 
 	std::vector<CategoryUi> categories;
 	std::vector<ModuleUi> modules;
+	std::vector<std::string> configs;
+	std::string activeConfig;
+	bool creatingConfig = false;
+	bool configPickMode = false;
+	char configNameBuf[128]{};
+	bool configCopyCurrent = true;
+	bool focusConfigInput = false;
+	std::string renamingConfig;
+	char renameBuf[128]{};
+	bool focusRenameInput = false;
+	std::string confirmDeleteConfig;
+	std::string configError;
+	std::string copiedConfig;
+	float copiedTimer = 0.0f;
+	std::string configNotice;
+	bool configNoticeError = false;
+	int configNoticeSeq = 0;
+	float configNoticeTimer = 0.0f;
 	std::vector<UiEvent> events;
 	std::unordered_map<std::string, float> anims;
 
@@ -139,6 +159,8 @@ struct MenuState {
 	std::string dragSetting;
 	void setPanel(const std::string& id);
 	void selectCategory(const CategoryUi& category);
+	void clearConfigUi();
+	bool editingConfigInput() const { return creatingConfig || !renamingConfig.empty(); }
 	bool matchesSection(const ModuleUi& module) const;
 	const SectionUi* currentSection(const CategoryUi& category) const;
 

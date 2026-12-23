@@ -72,7 +72,11 @@ struct PanelLayout {
 
 void drawSidebar(MenuFrame& frame);
 float drawSearch(MenuFrame& frame, float right, float width);
+std::string normalizeSearchText(const std::string& value);
 void drawModules(MenuFrame& frame, const PanelLayout& panel);
+void drawConfigs(MenuFrame& frame);
+bool drawConfigSearchRow(MenuFrame& frame, const std::string& name, ImVec2 cardMin, float cardW, float cardH, bool inList);
+std::string validateConfigName(const MenuState& state, const std::string& raw, const std::string& ignoreExisting = "");
 void drawPanel(MenuFrame& frame, const PanelLayout& panel);
 void drawColorPicker(MenuFrame& frame, const PanelLayout& panel, ModuleUi& module, SettingUi& setting, float rowY);
 void drawSetting(MenuFrame& frame, const PanelLayout& panel, ModuleUi& module, SettingUi& setting, float rowY);

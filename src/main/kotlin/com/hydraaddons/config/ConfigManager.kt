@@ -42,17 +42,25 @@ object ConfigManager {
 	}
 
 	@Synchronized
-	fun save(file: File): Boolean {
+	fun save(file: File): Boolean = write(normalize(file))
+
+	@Synchronized
+	internal fun write(
+		target: Path,
+		excludeModules: Set<String> = emptySet(),
+		activeConfig: String? = null,
+		customPayload: ((com.google.gson.JsonObject?) -> String)? = null,
+	): Boolean {
 		return try {
-			val target = normalize(file)
 			val original = if (Files.isRegularFile(target)) Files.readAllBytes(target) else null
-			val existing = original?.let(ConfigJson::readForSave)
+			val existing = original?.let { ConfigJson.readForSave(it, excludeModules) }
 			if (lastNewerSettings == target) lastNewerSettings = null
 			Files.createDirectories(target.parent)
 			if (original != null && existing == null) preserveUnreadableSettings(target, original)
 			val temp = Files.createTempFile(target.parent, "hydraaddons-", ".tmp")
 			try {
-				Files.writeString(temp, ConfigJson.encode(existing))
+				val payload = customPayload?.invoke(existing) ?: ConfigJson.encode(existing, excludeModules, activeConfig)
+				Files.writeString(temp, payload)
 				try {
 					Files.move(temp, target, ATOMIC_MOVE, REPLACE_EXISTING)
 				} catch (_: AtomicMoveNotSupportedException) {
@@ -63,10 +71,24 @@ object ConfigManager {
 			}
 			true
 		} catch (error: NewerConfigSchema) {
-			keepNewerSettings(normalize(file), error.version)
+			keepNewerSettings(target, error.version)
 			false
 		} catch (error: Exception) {
-			logger.warn("Cannot save {}", file, error)
+			logger.warn("Cannot save {}", target, error)
+			false
+		}
+	}
+
+	@Synchronized
+	internal fun isNewerSchema(target: Path): Boolean {
+		if (!Files.isRegularFile(target)) return false
+		return try {
+			ConfigJson.decode(Files.readAllBytes(target))
+			false
+		} catch (error: NewerConfigSchema) {
+			keepNewerSettings(target, error.version)
+			true
+		} catch (_: Exception) {
 			false
 		}
 	}

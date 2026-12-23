@@ -27,6 +27,7 @@ add_library(hydraaddons_native SHARED
 	src/ui_search.cpp
 	src/ui_draw.cpp
 	src/ui_modules.cpp
+	src/ui_configs.cpp
 	src/ui_panel.cpp
 	src/ui_widgets.cpp
 	src/ui_color.cpp

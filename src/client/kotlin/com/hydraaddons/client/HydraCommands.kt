@@ -12,7 +12,11 @@ object HydraCommands {
 					openMenu()
 					1
 				}
-				dispatcher.register(root.then(BossCountCommand.branch()))
+				dispatcher.register(
+					root.then(BossCountCommand.branch())
+						.then(ConfigCommand.exportBranch())
+						.then(ConfigCommand.importBranch()),
+				)
 			}
 		}
 	}

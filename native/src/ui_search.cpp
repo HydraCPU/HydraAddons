@@ -4,7 +4,7 @@
 
 namespace hydra {
 
-static std::string normalize(const std::string& value) {
+std::string normalizeSearchText(const std::string& value) {
 	std::string result;
 	for (unsigned char ch : value) {
 		if (ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r' || ch == '_' || ch == '-') continue;
@@ -15,7 +15,7 @@ static std::string normalize(const std::string& value) {
 }
 
 void ModuleSearch::setQuery(const std::string& value) {
-	query = normalize(value);
+	query = normalizeSearchText(value);
 }
 
 void ModuleSearch::reset() {
@@ -26,8 +26,28 @@ void ModuleSearch::reset() {
 }
 
 bool ModuleSearch::matches(const ModuleUi& module) const {
-	return normalize(module.name).find(query) != std::string::npos ||
-		   normalize(module.id).find(query) != std::string::npos;
+	return normalizeSearchText(module.name).find(query) != std::string::npos ||
+		   normalizeSearchText(module.id).find(query) != std::string::npos;
+}
+
+bool ModuleSearch::matchesConfig(const std::string& name) const {
+	return !query.empty() && normalizeSearchText(name).find(query) != std::string::npos;
+}
+
+bool ModuleSearch::exactMatch(const std::string& value) const {
+	return !query.empty() && normalizeSearchText(value) == query;
+}
+
+static void drawPlaceholder(MenuFrame& frame, ImVec2 leftCenter, const char* text) {
+	ImFontBaked* baked = frame.regular->GetFontBaked(frame.labelSize);
+	const ImFontGlyph* glyph = baked ? baked->FindGlyph('H') : nullptr;
+	if (!glyph || !glyph->Visible || baked->Size <= 0.0f) {
+		drawCenteredText(frame.drawList, frame.regular, frame.labelSize, leftCenter, frame.textMuted, text);
+		return;
+	}
+	const float ratio = frame.labelSize / baked->Size;
+	const float y = std::floor(leftCenter.y - (glyph->Y0 + glyph->Y1) * 0.5f * ratio + 0.5f);
+	frame.drawList->AddText(frame.regular, frame.labelSize, ImVec2(leftCenter.x, y), frame.textMuted, text);
 }
 
 static void searchHint(MenuFrame& frame, ImVec2 min, ImVec2 max) {
@@ -40,6 +60,16 @@ static void searchHint(MenuFrame& frame, ImVec2 min, ImVec2 max) {
 					 frame.textMuted, "Ctrl+K");
 }
 
+static void selectConfigFromSearch(MenuFrame& frame, const std::string& name) {
+	if (name != frame.state.activeConfig) {
+		frame.state.events.push_back({"config_select", "", "", name});
+	}
+	frame.state.search.reset();
+	frame.state.modulesScroll = 0.0f;
+	frame.state.modulesScrollTarget = 0.0f;
+	frame.state.setPanel("");
+}
+
 float drawSearch(MenuFrame& frame, float right, float width) {
 	auto& search = frame.state.search;
 	const float s = frame.scale;
@@ -49,7 +79,7 @@ float drawSearch(MenuFrame& frame, float right, float width) {
 	const ImVec2 max(right, mid + 15 * s);
 	const bool over = inRect(frame.mouse, min, max);
 	const bool shortcut = frame.io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_K, false) &&
-						  frame.state.captureModule.empty();
+						  frame.state.captureModule.empty() && !frame.state.editingConfigInput();
 	const bool clear = search.text[0] && over && frame.mouse.x >= right - 26 * s;
 	const bool clicked = frame.clickedLeft && over && !frame.clickConsumed;
 	if (clicked) frame.clickConsumed = true;
@@ -94,14 +124,45 @@ float drawSearch(MenuFrame& frame, float right, float width) {
 		frame.state.setPanel("");
 	}
 	if (enter && search.filtering()) {
+		const std::string* exactConfig = nullptr;
+		const std::string* firstConfig = nullptr;
+		for (const auto& name : frame.state.configs) {
+			if (!search.matchesConfig(name)) continue;
+			if (!firstConfig) firstConfig = &name;
+			if (search.exactMatch(name)) {
+				exactConfig = &name;
+				break;
+			}
+		}
+		const ModuleUi* exactModule = nullptr;
+		const ModuleUi* firstModule = nullptr;
 		for (const auto& module : frame.state.modules) {
 			if (!frame.state.matchesSection(module)) continue;
-			if (!module.menuKey.empty()) {
-				frame.state.clearCapturePending();
-				frame.state.captureModule = module.id;
+			if (!firstModule) firstModule = &module;
+			if (search.exactMatch(module.name) || search.exactMatch(module.id)) {
+				exactModule = &module;
+				break;
 			}
-			else if (!module.settings.empty()) frame.state.setPanel(module.id);
-			break;
+		}
+		const ModuleUi* targetModule = nullptr;
+		if (exactConfig) {
+			selectConfigFromSearch(frame, *exactConfig);
+		} else if (frame.state.activeCategory == "CONFIGS" && firstConfig) {
+			selectConfigFromSearch(frame, *firstConfig);
+		} else if (exactModule) {
+			targetModule = exactModule;
+		} else if (firstModule) {
+			targetModule = firstModule;
+		} else if (firstConfig) {
+			selectConfigFromSearch(frame, *firstConfig);
+		}
+		if (targetModule) {
+			if (!targetModule->menuKey.empty()) {
+				frame.state.clearCapturePending();
+				frame.state.captureModule = targetModule->id;
+			} else if (!targetModule->settings.empty()) {
+				frame.state.setPanel(targetModule->id);
+			}
 		}
 	}
 	if (search.text[0]) {
@@ -111,8 +172,7 @@ float drawSearch(MenuFrame& frame, float right, float width) {
 									ImVec2(right - 11 * s, mid + sign * 3 * s), color, 1.4f * s);
 		}
 	} else if (!search.focused) {
-		drawCenteredText(frame.drawList, frame.regular, frame.labelSize, ImVec2(left + 28 * s, mid),
-						 frame.textMuted, "Search modules");
+		drawPlaceholder(frame, ImVec2(left + 28 * s, mid), "Search modules or configs");
 		searchHint(frame, min, max);
 	}
 	return left;

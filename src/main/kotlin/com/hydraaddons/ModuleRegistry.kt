@@ -79,5 +79,12 @@ object ModuleRegistry {
 
 	fun toSchemaJson(): String = toSchemaJson(emptyMap())
 
-	fun toSchemaJson(bindConflicts: Map<Int, String>): String = MenuSchema.encode(states, bindConflicts)
+	fun toSchemaJson(
+		bindConflicts: Map<Int, String>,
+		activeConfig: String = "",
+		configs: List<String> = emptyList(),
+		configNotice: String = "",
+		configNoticeError: Boolean = false,
+		configNoticeSeq: Int = 0,
+	): String = MenuSchema.encode(states, bindConflicts, activeConfig, configs, configNotice, configNoticeError, configNoticeSeq)
 }

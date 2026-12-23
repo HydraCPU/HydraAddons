@@ -2,6 +2,7 @@ package com.hydraaddons.gui
 
 import com.hydraaddons.util.monotonicMillis
 import com.hydraaddons.config.ConfigManager
+import com.hydraaddons.config.ConfigProfiles
 import com.hydraaddons.config.PendingSave
 import com.hydraaddons.module.ModuleHotkeys
 import com.hydraaddons.ModuleRegistry
@@ -30,13 +31,20 @@ object GuiController {
 	private var lastSchemaVersion = -1L
 	@Volatile private var bindLabels: Map<Int, String> = emptyMap()
 	private var lastSchemaBindLabels: Map<Int, String> = emptyMap()
+	private var configNotice = ""
+	private var configNoticeError = false
+	private var configNoticeSeq = 0
+	private var lastSchemaNoticeSeq = 0
 	private var pending: PendingSave? = null
 
 	fun configure(file: File, lifecycle: MenuLifecycle, alerts: HudAlertSource, panels: HudPanelSource) {
 		this.panels = panels
 		this.lifecycle = lifecycle
 		this.alerts = alerts
-		pending = PendingSave { ConfigManager.save(file) }
+		pending = PendingSave {
+			if (ConfigProfiles.activeName.isEmpty()) ConfigManager.save(file)
+			else ConfigProfiles.saveActive()
+		}
 	}
 
 	fun tick() {
@@ -65,6 +73,14 @@ object GuiController {
 	}
 
 	fun isOpen(): Boolean = open
+
+	fun flushPendingSave() {
+		pending?.flush()
+	}
+
+	fun refreshBindLabelsIfOpen() {
+		if (open) refreshBindLabels(Minecraft.getInstance())
+	}
 
 	fun requestOpen() = focus.requestOpen()
 
@@ -118,6 +134,7 @@ object GuiController {
 		val mc = Minecraft.getInstance()
 		try {
 			if (value) {
+				ConfigProfiles.refresh()
 				refreshBindLabels(mc)
 				hotkeys.reset()
 				lifecycle?.onMenuOpened()
@@ -184,11 +201,26 @@ object GuiController {
 	private fun syncSchema() {
 		val version = ModuleRegistry.version
 		val labels = bindLabels
-		if (version == lastSchemaVersion && labels == lastSchemaBindLabels) return
-		if (NativeUi.syncSchema(ModuleRegistry.toSchemaJson(labels)) || NativeUi.isAvailable()) {
+		if (version == lastSchemaVersion && labels == lastSchemaBindLabels && configNoticeSeq == lastSchemaNoticeSeq) return
+		val json = ModuleRegistry.toSchemaJson(
+			labels,
+			ConfigProfiles.activeName,
+			ConfigProfiles.list(),
+			configNotice,
+			configNoticeError,
+			configNoticeSeq,
+		)
+		if (NativeUi.syncSchema(json) || NativeUi.isAvailable()) {
 			lastSchemaVersion = version
 			lastSchemaBindLabels = labels
+			lastSchemaNoticeSeq = configNoticeSeq
 		}
+	}
+
+	private fun setConfigNotice(message: String, isError: Boolean) {
+		configNotice = message
+		configNoticeError = isError
+		configNoticeSeq++
 	}
 
 	private inline fun <T> withCursor(window: Window, width: Int, height: Int, action: (Float, Float) -> T): T {
@@ -210,8 +242,42 @@ object GuiController {
 	}
 
 	private fun handleEvents(events: String) {
-		if (MenuEvents.apply(events) { setOpen(false) }) {
-			pending?.changed()
+		var configChanged = false
+		val handler = object : ConfigEventHandler {
+			override fun beforeAction(pendingSettingsChanged: Boolean) {
+				if (pendingSettingsChanged) ConfigProfiles.saveActive()
+				else pending?.flush()
+			}
+			override fun select(name: String): Boolean = ConfigProfiles.switchTo(name).also { if (it) configChanged = true }
+			override fun create(name: String, copyCurrent: Boolean): Boolean = ConfigProfiles.create(name, copyCurrent).also { if (it) configChanged = true }
+			override fun rename(oldName: String, newName: String): Boolean = ConfigProfiles.rename(oldName, newName).also { if (it) configChanged = true }
+			override fun delete(name: String): Boolean = ConfigProfiles.delete(name).also { if (it) configChanged = true }
+			override fun export(name: String): Boolean {
+				val exported = ConfigProfiles.exportConfig(name)
+				if (exported == null) {
+					setConfigNotice("Export failed: \"$name\" not found", true)
+					return false
+				}
+				Minecraft.getInstance().keyboardHandler.clipboard = exported.data
+				setConfigNotice("Copied \"${exported.name}\"", false)
+				return true
+			}
+			override fun importFromClipboard(): Boolean {
+				val raw = Minecraft.getInstance().keyboardHandler.clipboard
+				val result = ConfigProfiles.importConfig(raw)
+				if (!result.ok) {
+					setConfigNotice("Import failed: ${result.error}", true)
+					return false
+				}
+				configChanged = true
+				val suffix = if (result.renamed) " (renamed)" else ""
+				setConfigNotice("Imported \"${result.name}\"$suffix", false)
+				return true
+			}
+		}
+		val settingsChanged = MenuEvents.apply(events, { setOpen(false) }, handler)
+		if (settingsChanged) pending?.changed()
+		if (settingsChanged || configChanged) {
 			if (open) refreshBindLabels(Minecraft.getInstance()) else pending?.flush()
 		}
 	}

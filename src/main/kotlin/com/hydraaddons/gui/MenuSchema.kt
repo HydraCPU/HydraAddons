@@ -8,12 +8,29 @@ import com.hydraaddons.module.SettingSpec
 import com.hydraaddons.slayer.general.SlayerVisibility
 
 internal object MenuSchema {
-	fun encode(states: Map<String, ModuleState>, bindConflicts: Map<Int, String> = emptyMap()): String {
+	fun encode(
+		states: Map<String, ModuleState>,
+		bindConflicts: Map<Int, String> = emptyMap(),
+		activeConfig: String = "",
+		configs: List<String> = emptyList(),
+		configNotice: String = "",
+		configNoticeError: Boolean = false,
+		configNoticeSeq: Int = 0,
+	): String {
 		val root = JsonObject()
 		root.add("categories", categories(states))
 		root.add("modules", JsonArray().apply {
 			for (state in states.values) add(moduleJson(state, bindConflicts))
 		})
+		root.addProperty("activeConfig", activeConfig)
+		root.add("configs", JsonArray().apply {
+			for (name in configs) add(name)
+		})
+		if (configNoticeSeq > 0 && configNotice.isNotEmpty()) {
+			root.addProperty("configNotice", configNotice)
+			root.addProperty("configNoticeError", configNoticeError)
+			root.addProperty("configNoticeSeq", configNoticeSeq)
+		}
 		return root.toString()
 	}
 
