@@ -2,6 +2,7 @@ package com.hydraaddons.mixin;
 
 import com.hydraaddons.dungeon.BloodCampService;
 import com.hydraaddons.dungeon.ChestProfitService;
+import com.hydraaddons.dungeon.DungeonMapTabLayer;
 import com.hydraaddons.dungeon.MaskTimersService;
 import com.hydraaddons.dungeon.PartyHelperService;
 import com.hydraaddons.dungeon.RagnarockService;
@@ -21,6 +22,22 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(Hud.class)
 public class HudMixin {
+	@Inject(method = "extractRenderState", at = @At("HEAD"))
+	private void hydraaddons_beginHud(GuiGraphicsExtractor extractor, DeltaTracker delta, CallbackInfo callback) {
+		DungeonMapTabLayer.INSTANCE.beginFrame();
+	}
+
+	@Inject(method = "extractTabList", at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;nextStratum()V"))
+	private void hydraaddons_beforeTab(GuiGraphicsExtractor extractor, DeltaTracker delta, CallbackInfo callback) {
+		try {
+			DungeonMapTabLayer.INSTANCE.submit(extractor);
+		} catch (RuntimeException | LinkageError error) {
+			DungeonMapTabLayer.INSTANCE.clear();
+			UiErrors.report("Dungeon Map before TAB", error);
+		}
+	}
+
 	@Inject(method = "extractCrosshair", at = @At("HEAD"), cancellable = true)
 	private void hydraaddons_hideCrosshair(GuiGraphicsExtractor extractor, DeltaTracker delta, CallbackInfo callback) {
 		try {

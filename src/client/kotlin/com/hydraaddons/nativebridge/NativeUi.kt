@@ -155,6 +155,8 @@ object NativeUi {
 		}
 	}
 
+	external fun extractDungeonMap(json: String, width: Int, height: Int, needAtlas: Boolean): IntArray?
+
 	private external fun initNative(instance: Long, physicalDevice: Long, device: Long, queueFamily: Int, queue: Long, fontDir: String)
 	private external fun initOpenGlNative(fontDir: String)
 	private external fun renderOpenGlNative(width: Int, height: Int, mouseX: Float, mouseY: Float, text: String?, alpha: Float): String?

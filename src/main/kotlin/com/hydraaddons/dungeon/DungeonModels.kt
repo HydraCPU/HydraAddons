@@ -131,6 +131,7 @@ data class PlayerMarker(
 	val yaw: Float,
 	val self: Boolean = false,
 	val dead: Boolean = false,
+	val headHex: String = "",
 )
 
 data class RawMapMarker(

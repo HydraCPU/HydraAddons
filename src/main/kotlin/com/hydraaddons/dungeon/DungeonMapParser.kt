@@ -82,8 +82,8 @@ object DungeonMapParser {
 		val markers = rawMarkers.map { raw ->
 			val px = (raw.rawX + 128) * 0.5f
 			val py = (raw.rawY + 128) * 0.5f
-			val gx = ((px - originX) / stride.toFloat()).coerceIn(0f, 6f)
-			val gz = ((py - originY) / stride.toFloat()).coerceIn(0f, 6f)
+			val gx = (0.5f + (px - originX - roomSize / 2f) / stride).coerceIn(0f, 6f)
+			val gz = (0.5f + (py - originY - roomSize / 2f) / stride).coerceIn(0f, 6f)
 			val yaw = ((raw.rawRot and 15) * 22.5f) % 360f
 			PlayerMarker(
 				name = raw.name,
@@ -121,17 +121,20 @@ object DungeonMapParser {
 			else -> intArrayOf(16, 18)
 		}
 
-		for (size in preferredSizes) {
-			findSolidSquare(colors, size, COLOR_GREEN)?.let { (x, y) ->
-				val stride = size + 4
-				return Triple(size, x % stride, y % stride)
+		fun layout(size: Int, room: Pair<Int, Int>): Triple<Int, Int, Int> {
+			val stride = size + 4
+			fun origin(pixel: Int, count: Int): Int {
+				val centered = (MAP_SIZE - (count * stride - 4)) / 2
+				return if (centered >= 0 && pixel >= centered && (pixel - centered) % stride == 0) centered else pixel % stride
 			}
+			return Triple(size, origin(room.first, floor?.cols ?: 6), origin(room.second, floor?.rows ?: 6))
+		}
+
+		for (size in preferredSizes) {
+			findSolidSquare(colors, size, COLOR_GREEN)?.let { return layout(size, it) }
 		}
 		for (size in preferredSizes) {
-			findAnyRoomSquare(colors, size)?.let { (x, y) ->
-				val stride = size + 4
-				return Triple(size, x % stride, y % stride)
-			}
+			findAnyRoomSquare(colors, size)?.let { return layout(size, it) }
 		}
 		return null
 	}

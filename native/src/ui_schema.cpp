@@ -1,6 +1,7 @@
 #include "ui.h"
 #include "json.hpp"
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 
 namespace hydra {
@@ -73,9 +74,21 @@ static void parseDungeonMap(const nlohmann::ordered_json& data, DungeonMapData& 
 			p.dungeonClass = entry.value("cl", 0);
 			p.x = entry.value("x", 0.0f);
 			p.z = entry.value("z", 0.0f);
-			p.yaw = entry.value("yaw", 0.0f);
+			p.yaw = entry.value("yaw", 180.0f);
 			p.self = entry.value("s", false);
 			p.dead = entry.value("d", false);
+			const std::string headHex = entry.value("h", std::string{});
+			if (headHex.size() == p.head.size() * 6) {
+				const char* start = headHex.data();
+				for (auto& pixel : p.head) {
+					const auto parsed = std::from_chars(start, start + 6, pixel, 16);
+					if (parsed.ec != std::errc{} || parsed.ptr != start + 6) {
+						p.head.fill(0);
+						break;
+					}
+					start += 6;
+				}
+			}
 			out.players.push_back(std::move(p));
 		}
 	}

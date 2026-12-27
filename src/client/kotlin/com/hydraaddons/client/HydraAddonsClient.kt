@@ -11,6 +11,7 @@ import com.hydraaddons.dungeon.DoorEspService
 import com.hydraaddons.dungeon.DoorKeysService
 import com.hydraaddons.dungeon.DungeonAbilitiesService
 import com.hydraaddons.dungeon.DungeonMapService
+import com.hydraaddons.dungeon.DungeonMapTabLayer
 import com.hydraaddons.dungeon.DungeonWaypointsService
 import com.hydraaddons.dungeon.IHateDoorsService
 import com.hydraaddons.dungeon.LeapMenuService
@@ -42,6 +43,7 @@ import com.hydraaddons.slayer.voidgloom.SlayerAutoSwapService
 import com.hydraaddons.slayer.voidgloom.StageInfoService
 import net.fabricmc.api.ClientModInitializer
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLevelEvents
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents
@@ -137,6 +139,7 @@ object HydraAddonsClient : ClientModInitializer, MenuLifecycle {
 			AutoRequeueService.tick(mc)
 		}
 		ClientReceiveMessageEvents.GAME.register(SlayerChatPipeline::gameMessage)
+		ClientLifecycleEvents.CLIENT_STOPPING.register { DungeonMapTabLayer.clear() }
 		ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register { _, _ ->
 			AutoClickerService.stop()
 			SlayerTracker.clear()

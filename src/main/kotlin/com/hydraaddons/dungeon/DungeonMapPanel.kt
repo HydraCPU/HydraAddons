@@ -164,7 +164,7 @@ object DungeonMapPanel {
 			})
 
 			add("players", JsonArray().apply {
-				for (p in snapshot.players) {
+				for (p in snapshot.players.sortedBy { it.self }) {
 					add(JsonObject().apply {
 						addProperty("n", p.name)
 						addProperty("cl", p.dungeonClass.code)
@@ -173,6 +173,7 @@ object DungeonMapPanel {
 						addProperty("yaw", (p.yaw * 10f).roundToInt() / 10.0)
 						addProperty("s", p.self)
 						if (p.dead) addProperty("d", true)
+						if (!p.self) addProperty("h", p.headHex.takeIf { it.length == 384 } ?: PlayerHeadPixels.fallback)
 					})
 				}
 			})

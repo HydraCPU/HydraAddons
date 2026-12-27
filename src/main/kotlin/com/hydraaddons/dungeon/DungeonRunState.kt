@@ -36,6 +36,7 @@ class DungeonRunState {
 		private set
 	val playerClasses: MutableMap<String, DungeonClass> = mutableMapOf()
 	val deadPlayers: MutableSet<String> = mutableSetOf()
+	val teamOrder: MutableList<String> = mutableListOf()
 	var lastActionBarSecretsFound: Int = -1
 		private set
 	var lastActionBarSecretsTotal: Int = -1
@@ -50,6 +51,7 @@ class DungeonRunState {
 		stats = DungeonStats()
 		playerClasses.clear()
 		deadPlayers.clear()
+		teamOrder.clear()
 		lastActionBarSecretsFound = -1
 		lastActionBarSecretsTotal = -1
 		witherKeys = 0
@@ -104,6 +106,7 @@ class DungeonRunState {
 		var failedPuzzles = 0
 		var sawPuzzleLine = false
 		val newDead = mutableSetOf<String>()
+		val newOrder = mutableListOf<String>()
 
 		for (raw in rawLines) {
 			val line = stripFormatting(raw)
@@ -128,6 +131,7 @@ class DungeonRunState {
 			teamMemberRegex.find(line)?.let { m ->
 				val player = m.groupValues[1]
 				val role = m.groupValues[2]
+				if (player !in newOrder) newOrder.add(player)
 				if (role.equals("DEAD", ignoreCase = true)) {
 					newDead.add(player)
 				} else {
@@ -142,8 +146,12 @@ class DungeonRunState {
 			stats.secretsTotalEstimate
 		}
 
-		deadPlayers.clear()
-		deadPlayers.addAll(newDead)
+		if (newOrder.isNotEmpty()) {
+			deadPlayers.clear()
+			deadPlayers.addAll(newDead)
+			teamOrder.clear()
+			teamOrder.addAll(newOrder)
+		}
 		stats = stats.copy(
 			secretsFound = secretsFound,
 			secretsPercent = secretsPercent,

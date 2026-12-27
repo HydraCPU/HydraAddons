@@ -8,6 +8,7 @@
 #include <cfloat>
 #include <chrono>
 #include <cmath>
+#include <cstring>
 #include <deque>
 #include <mutex>
 #include <stdexcept>
@@ -54,6 +55,9 @@ struct RendererState {
 	bool superLeft = false;
 	bool superRight = false;
 	AppUi app;
+	ImGuiContext* tabContext = nullptr;
+	ImFont* tabRegular = nullptr;
+	ImFont* tabSemi = nullptr;
 	float openAlpha = 0.0f;
 	bool lastFrameMenu = false;
 	std::chrono::steady_clock::time_point lastTime{};
@@ -126,7 +130,15 @@ ImGuiKey mapKey(int key) {
 	}
 }
 
+void releaseTabContext() {
+	if (g.tabContext) ImGui::DestroyContext(g.tabContext);
+	g.tabContext = nullptr;
+	g.tabRegular = nullptr;
+	g.tabSemi = nullptr;
+}
+
 void shutdownImGui() {
+	releaseTabContext();
 	g.ctrlLeft = false;
 	g.ctrlRight = false;
 	g.shiftLeft = false;
@@ -144,20 +156,28 @@ void shutdownImGui() {
 	g.fontSemi = nullptr;
 }
 
-void initialize(float scale, VkFormat format) {
-	if (g.imguiReady && !g.glMode && !g.vulkan.matches(format)) shutdownImGui();
-	if (g.imguiReady) return;
-	IMGUI_CHECKVERSION();
-	ImGui::CreateContext();
+void loadFonts(float scale, ImFont*& fontRegular, ImFont*& fontSemi) {
 	auto& io = ImGui::GetIO();
 	io.IniFilename = nullptr;
 	io.LogFilename = nullptr;
 	const auto regular = g.fontDir + "/Inter-Regular.ttf";
 	const auto semi = g.fontDir + "/Inter-SemiBold.ttf";
-	g.fontRegular = io.Fonts->AddFontFromFileTTF(regular.c_str(), 15.0f * scale);
-	g.fontSemi = io.Fonts->AddFontFromFileTTF(semi.c_str(), 15.0f * scale);
-	if (!g.fontRegular) g.fontRegular = io.Fonts->AddFontDefault();
-	if (!g.fontSemi) g.fontSemi = g.fontRegular;
+	fontRegular = io.Fonts->AddFontFromFileTTF(regular.c_str(), 15.0f * scale);
+	fontSemi = io.Fonts->AddFontFromFileTTF(semi.c_str(), 15.0f * scale);
+	if (!fontRegular) fontRegular = io.Fonts->AddFontDefault();
+	if (!fontSemi) fontSemi = fontRegular;
+}
+
+float hudScale(int height) {
+	return std::clamp(height / 900.0f, 0.75f, 2.5f);
+}
+
+void initialize(float scale, VkFormat format) {
+	if (g.imguiReady && !g.glMode && !g.vulkan.matches(format)) shutdownImGui();
+	if (g.imguiReady) return;
+	IMGUI_CHECKVERSION();
+	ImGui::CreateContext();
+	loadFonts(scale, g.fontRegular, g.fontSemi);
 	g.imguiReady = g.glMode ? opengl::initialize() : g.vulkan.initialize(format);
 	if (!g.imguiReady) {
 		ImGui::DestroyContext();
@@ -346,7 +366,7 @@ std::string render(int width, int height, float mouseX, float mouseY, VkFormat f
 	}
 	if (menu && !g.lastFrameMenu) g.lastTime = {};
 	g.lastFrameMenu = menu;
-	const float scale = std::clamp(height / 900.0f, 0.75f, 2.5f);
+	const float scale = hudScale(height);
 	initialize(scale, format);
 	if (menu) applyInput(mouseX, mouseY, width, height);
 	if (menu && !g.app.isOpenRequested()) {
@@ -372,6 +392,65 @@ std::string render(int width, int height, float mouseX, float mouseY, VkFormat f
 	return events;
 }
 
+}
+
+std::vector<int> extractDungeonMap(const std::string& json, int width, int height, bool needAtlas) {
+	std::lock_guard lock(g.mutex);
+	if (!g.backendReady || width <= 0 || height <= 0) return {};
+	MenuState state;
+	state.panel.load(json);
+	if (!state.panel.visible || state.panel.style != "dungeon_map") return {};
+
+	struct RestoreContext {
+		ImGuiContext* previous = ImGui::GetCurrentContext();
+		~RestoreContext() { ImGui::SetCurrentContext(previous); }
+	} restore;
+
+	try {
+		const float scale = hudScale(height);
+		if (!g.tabContext) {
+			g.tabContext = ImGui::CreateContext();
+			ImGui::SetCurrentContext(g.tabContext);
+			auto& io = ImGui::GetIO();
+			io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+			io.Fonts->TexMinWidth = 1024;
+			io.Fonts->TexMinHeight = 512;
+			loadFonts(scale, g.tabRegular, g.tabSemi);
+		}
+		ImGui::SetCurrentContext(g.tabContext);
+		auto& io = ImGui::GetIO();
+		io.DisplaySize = {static_cast<float>(width), static_cast<float>(height)};
+		ImGui::NewFrame();
+		auto* draw = ImGui::GetForegroundDrawList();
+		drawHudPanel(state, draw, io.DisplaySize, scale, g.tabRegular, g.tabSemi);
+		ImGui::Render();
+
+		auto* atlas = io.Fonts->TexData;
+		const bool upload = needAtlas || atlas->Status != ImTextureStatus_OK;
+		const int w = upload ? atlas->Width : 0;
+		const int h = upload ? atlas->Height : 0;
+		static_assert(sizeof(ImDrawVert) == 5 * sizeof(int));
+		const int vertices = draw->VtxBuffer.Size;
+		const int indices = draw->IdxBuffer.Size;
+		std::vector<int> mesh(4 + vertices * 5 + indices + w * h);
+		mesh[0] = w;
+		mesh[1] = h;
+		mesh[2] = vertices;
+		mesh[3] = indices;
+		auto* data = mesh.data() + 4;
+		std::memcpy(data, draw->VtxBuffer.Data, vertices * sizeof(ImDrawVert));
+		data += vertices * 5;
+		std::copy(draw->IdxBuffer.begin(), draw->IdxBuffer.end(), data);
+		if (upload) {
+			std::memcpy(data + indices, atlas->GetPixels(), atlas->GetSizeInBytes());
+			atlas->SetTexID(1);
+			atlas->SetStatus(ImTextureStatus_OK);
+		}
+		return mesh;
+	} catch (...) {
+		releaseTabContext();
+		throw;
+	}
 }
 
 void initRenderer(long long instance, long long physicalDevice, long long device, int queueFamily, long long queue, const std::string& fontDir) {

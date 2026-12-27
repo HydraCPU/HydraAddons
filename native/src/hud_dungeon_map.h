@@ -2,6 +2,7 @@
 
 #include "imgui.h"
 #include <string>
+#include <array>
 #include <vector>
 
 namespace hydra {
@@ -35,6 +36,7 @@ struct DungeonPlayerUi {
 	float yaw = 0.0f;
 	bool self = false;
 	bool dead = false;
+	std::array<unsigned int, 64> head{};
 };
 
 struct DungeonMapData {

@@ -3,13 +3,13 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <numbers>
 #include <unordered_map>
 
 namespace hydra {
 
 namespace {
 
-constexpr float kPi = 3.14159265358979323846f;
 constexpr float kCellPx = 32.0f;
 constexpr float kGapPx = 5.0f;
 constexpr float kStepPx = kCellPx + kGapPx;
@@ -289,22 +289,48 @@ void drawTacticalCorners(ImDrawList* draw, ImVec2 min, ImVec2 max, ImU32 col, fl
 	draw->AddLine(max, {max.x, max.y - len}, col, t);
 }
 
-void drawPlayerArrow(ImDrawList* draw, ImVec2 pos, float yawDeg, ImU32 fill, float s, bool self) {
-	const float rad = (yawDeg + 90.0f) * (kPi / 180.0f);
-	const float cs = std::cos(rad);
-	const float sn = std::sin(rad);
-	const auto rot = [&](float lx, float ly) -> ImVec2 {
-		return {pos.x + (lx * cs - ly * sn) * s, pos.y + (lx * sn + ly * cs) * s};
+float drawSelfArrow(ImDrawList* draw, ImVec2 center, float yaw, ImU32 color, float s) {
+	const float angle = yaw * (std::numbers::pi_v<float> / 180.0f);
+	const float dx = -std::sin(angle) * s;
+	const float dy = std::cos(angle) * s;
+	const auto point = [&](float forward, float side) {
+		return ImVec2(center.x + dx * forward - dy * side, center.y + dy * forward + dx * side);
 	};
-	const float sz = self ? 6.6f : 5.4f;
-	const ImVec2 pts[4] = {
-		rot(sz, 0.0f),
-		rot(-sz * 0.78f, -sz * 0.72f),
-		rot(-sz * 0.32f, 0.0f),
-		rot(-sz * 0.78f, sz * 0.72f),
-	};
-	draw->AddConvexPolyFilled(pts, 4, fill);
-	draw->AddPolyline(pts, 4, IM_COL32(8, 10, 14, 250), ImDrawFlags_Closed, std::max(1.25f, 1.55f * s));
+	const ImVec2 points[] = {point(8.0f, 0), point(-5.5f, 5.0f), point(-2.2f, 0), point(-5.5f, -5.0f)};
+	draw->AddConcavePolyFilled(points, 4, color);
+	draw->AddPolyline(points, 4, IM_COL32(8, 10, 14, 255), ImDrawFlags_Closed, std::max(1.25f, 1.55f * s));
+	return center.y + 9.0f * s;
+}
+
+float drawPlayerHead(ImDrawList* draw, ImVec2 center, const DungeonPlayerUi& p, ImU32 border, float s) {
+	const float size = std::max(8.0f, std::round(13.0f * s));
+	const float half = size * 0.5f;
+	const float px = size / 8.0f;
+	const float x0 = center.x - half;
+	const float y0 = center.y - half;
+	const float bw = std::max(1.0f, std::round(1.4f * s));
+	const int first = draw->VtxBuffer.Size;
+	draw->AddRectFilled({x0 - bw, y0 - bw}, {x0 + size + bw, y0 + size + bw}, border);
+	for (int y = 0; y < 8; ++y) {
+		for (int x = 0; x < 8; ++x) {
+			const unsigned int rgb = p.head[static_cast<size_t>(y * 8 + x)];
+			const ImU32 col = IM_COL32((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF, 255);
+			const ImVec2 a(x0 + x * px, y0 + y * px);
+			const ImVec2 b(x0 + (x + 1) * px, y0 + (y + 1) * px);
+			draw->AddRectFilled(a, b, col);
+		}
+	}
+	if (p.dead) draw->AddRectFilled({x0, y0}, {x0 + size, y0 + size}, IM_COL32(20, 22, 28, 150));
+	const float angle = (p.yaw - 180.0f) * (std::numbers::pi_v<float> / 180.0f);
+	const float cs = std::cos(angle);
+	const float sn = std::sin(angle);
+	for (int i = first; i < draw->VtxBuffer.Size; ++i) {
+		auto& pos = draw->VtxBuffer[i].pos;
+		const float x = pos.x - center.x;
+		const float y = pos.y - center.y;
+		pos = {center.x + x * cs - y * sn, center.y + x * sn + y * cs};
+	}
+	return center.y + (half + bw) * std::numbers::sqrt2_v<float>;
 }
 
 float scoreLogicalHeight(const DungeonMapData& map) {
@@ -730,13 +756,15 @@ void drawDungeonMap(const DungeonMapData& map, bool background, ImDrawList* draw
 		const float fz = clampedZ - static_cast<float>(rIdx);
 		const ImVec2 pt(gridX + cIdx * stepPx + fx * cellPx, gridY + rIdx * stepPx + fz * cellPx);
 		const ImU32 col = classColor(p.dungeonClass, p.self, p.dead);
-		drawPlayerArrow(draw, pt, p.yaw, col, u, p.self);
+		const float markerBottom = p.self
+			? drawSelfArrow(draw, pt, p.yaw, col, u)
+			: drawPlayerHead(draw, pt, p, col, u);
 
 		const bool showName = !p.name.empty() && (map.playerNames == 1 || (map.playerNames == 0 && !p.self));
 		if (showName) {
 			const float nf = std::max(1.0f, std::round(8.2f * u));
 			const float nw = textW(regular, nf, p.name);
-			const float ny = pt.y + 10.0f * u;
+			const float ny = markerBottom + 6.0f * u;
 			const ImVec2 tagMin(pt.x - nw * 0.5f - 3.5f * u, ny - 5.2f * u);
 			const ImVec2 tagMax(pt.x + nw * 0.5f + 3.5f * u, ny + 5.2f * u);
 			draw->AddRectFilled(tagMin, tagMax, IM_COL32(8, 10, 14, 205), 3.0f * u);

@@ -157,6 +157,22 @@ jstring renderSafely(JNIEnv* env, Render render) {
 
 extern "C" {
 
+JNIEXPORT jintArray JNICALL Java_com_hydraaddons_nativebridge_NativeUi_extractDungeonMap(
+	JNIEnv* env, jobject, jstring json, jint width, jint height, jboolean needAtlas
+) {
+	jintArray result = nullptr;
+	runSafely(env, "java/lang/IllegalStateException", [&] {
+		const auto panel = toStdString(env, json);
+		if (env->ExceptionCheck()) return;
+		const auto mesh = hydra::extractDungeonMap(panel, width, height, needAtlas);
+		if (mesh.empty()) return;
+		const auto size = static_cast<jsize>(mesh.size());
+		result = env->NewIntArray(size);
+		if (result) env->SetIntArrayRegion(result, 0, size, mesh.data());
+	});
+	return result;
+}
+
 JNIEXPORT void JNICALL Java_com_hydraaddons_nativebridge_NativeUi_initNative(
 	JNIEnv* env, jobject, jlong instance, jlong physicalDevice, jlong device, jint queueFamily, jlong queue, jstring fontDir
 ) {

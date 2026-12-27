@@ -8,6 +8,7 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.ChatScreen
 import net.minecraft.client.gui.screens.inventory.InventoryScreen
 import net.minecraft.client.multiplayer.ClientLevel
+import net.minecraft.client.multiplayer.PlayerInfo
 import net.minecraft.core.BlockPos
 import net.minecraft.core.component.DataComponents
 import net.minecraft.network.chat.Component
@@ -15,6 +16,7 @@ import net.minecraft.network.protocol.game.ClientboundEntityEventPacket
 import net.minecraft.world.entity.EquipmentSlot
 import net.minecraft.world.entity.monster.zombie.Zombie
 import net.minecraft.world.item.MapItem
+import net.minecraft.world.level.GameType
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.StainedGlassBlock
@@ -46,6 +48,7 @@ object DungeonMapService : HudPanelSource {
 		get() {
 			val base = basePanel
 			if (!base.visible) return base
+			if (DungeonMapTabLayer.submitted) return hiddenBasePanel
 			val screen = Minecraft.getInstance().gui.screen()
 			val allowed = DungeonScreenPolicy.allows(
 				hasScreen = screen != null,
@@ -56,7 +59,9 @@ object DungeonMapService : HudPanelSource {
 		}
 
 	fun clear() {
+		DungeonMapTabLayer.clear()
 		runState.reset()
+		PlayerHeadCache.clear()
 		scanner.clear()
 		roomSecrets.clear()
 		knownWitherDoors.clear()
@@ -138,6 +143,7 @@ object DungeonMapService : HudPanelSource {
 			MageBeamService.isEnabled()
 
 	private fun resetDependentServices() {
+		PlayerHeadCache.clear()
 		DoorEspService.reset()
 		DungeonWaypointsService.reset()
 		PuzzleSolversService.reset()
@@ -320,7 +326,9 @@ object DungeonMapService : HudPanelSource {
 			gridRows = floor.rows,
 			cells = enrichedCells,
 			doors = merged.doors,
-			players = merged.players,
+			players = if (state.enabled) merged.players.map { marker ->
+				if (marker.self) marker else marker.copy(headHex = PlayerHeadCache.hexFor(mc, marker))
+			} else merged.players,
 			stats = stats,
 			currentCell = currentCell,
 		)
@@ -360,7 +368,11 @@ object DungeonMapService : HudPanelSource {
 
 	private fun readTabList(mc: Minecraft): List<String> {
 		val connection = mc.connection ?: return emptyList()
-		return connection.listedOnlinePlayers.mapNotNull { info ->
+		val order = compareByDescending<PlayerInfo> { it.tabListOrder }
+			.thenBy { it.gameMode == GameType.SPECTATOR }
+			.thenBy { it.team?.name.orEmpty() }
+			.thenBy(String.CASE_INSENSITIVE_ORDER) { it.profile.name() }
+		return connection.listedOnlinePlayers.sortedWith(order).map { info ->
 			val display = info.tabListDisplayName
 			if (display != null) {
 				display.string
@@ -386,15 +398,16 @@ object DungeonMapService : HudPanelSource {
 	}
 
 	private fun extractMarkers(mapData: MapItemSavedData, selfName: String): List<RawMapMarker> {
-		val out = mutableListOf<RawMapMarker>()
-		for (deco in mapData.decorations) {
-			val isSelf = deco.type() == MapDecorationTypes.FRAME
-			val isPlayer = isSelf || deco.type() == MapDecorationTypes.PLAYER
-			if (!isPlayer) continue
-			val label = deco.name().map { it.string }.orElse(if (isSelf) selfName else "")
-			out.add(RawMapMarker(deco.x().toInt(), deco.y().toInt(), deco.rot().toInt(), isSelf, label))
+		val markers = mapData.decorations.mapNotNull { deco ->
+			val self = when (deco.type()) {
+				MapDecorationTypes.FRAME -> true
+				MapDecorationTypes.PLAYER, MapDecorationTypes.BLUE_MARKER, MapDecorationTypes.RED_MARKER -> false
+				else -> return@mapNotNull null
+			}
+			val label = deco.name().map { DungeonRunState.stripFormatting(it.string) }.orElse("")
+			RawMapMarker(deco.x().toInt(), deco.y().toInt(), deco.rot().toInt(), self, label)
 		}
-		return out
+		return DungeonMapPlayers.assignNames(markers, runState.teamOrder, runState.deadPlayers, selfName)
 	}
 
 	private fun readLivePlayers(mc: Minecraft, level: ClientLevel): List<PlayerMarker> {
