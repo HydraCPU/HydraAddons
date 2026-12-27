@@ -70,6 +70,10 @@ static void drawSettings(MenuFrame& frame, const PanelLayout& panel, ModuleUi& m
 			const bool open = frame.state.openDropdown == id;
 			setting.expansion = frame.state.anim("dd|" + id, open ? 1.f : 0.f, 24.f, frame.deltaTime);
 		}
+		if (setting.type == "COLOR") {
+			const auto id = module.id + "\x1f" + setting.id;
+			setting.expansion = frame.state.openDropdown == id ? 1.f : 0.f;
+		}
 		totalHeight += rowHeight(frame, setting);
 	}
 	totalHeight += 6.0f * frame.scale;
@@ -80,6 +84,7 @@ static void drawSettings(MenuFrame& frame, const PanelLayout& panel, ModuleUi& m
 	}
 	const float maxScroll = std::max(0.0f, totalHeight - listHeight);
 	frame.state.panelScrollTarget = std::clamp(frame.state.panelScrollTarget, 0.0f, maxScroll);
+	frame.state.panelScroll = std::min(frame.state.panelScroll, maxScroll);
 	frame.state.panelScroll +=
 		(frame.state.panelScrollTarget - frame.state.panelScroll) * (1.0f - std::exp(-18.0f * frame.deltaTime));
 

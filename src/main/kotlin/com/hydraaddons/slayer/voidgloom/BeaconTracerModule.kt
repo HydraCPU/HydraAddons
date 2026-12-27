@@ -21,8 +21,8 @@ object BeaconTracerModule {
 		section = SlayerSection.ENDERMAN.name,
 		defaultEnabled = false,
 		settings = listOf(
-			SettingSpec.Color(COLOR, "Color", 0xFFFFFF),
-			SettingSpec.Toggle(OTHER_BOSSES, "Other bosses", true),
+			SettingSpec.Color(COLOR, "Color", 0xFF0000),
+			SettingSpec.Toggle(OTHER_BOSSES, "Other bosses", false),
 		),
 	)
 

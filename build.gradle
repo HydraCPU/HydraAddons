@@ -136,4 +136,7 @@ jar {
 	from("native/third_party/json/LICENSE.MIT") {
 		rename { "LICENSE_nlohmann_json.txt" }
 	}
+	from("src/main/resources/assets/hydraaddons/dungeon/LICENSE_odin.txt") {
+		rename { "LICENSE_odin.txt" }
+	}
 }

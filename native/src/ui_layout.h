@@ -4,6 +4,8 @@
 #include <cmath>
 
 namespace hydra {
+constexpr float kColorRow = 32.f;
+constexpr float kColorExpanded = 228.f;
 constexpr float kAnimFast = 18.0f;
 constexpr float kAnimMedium = 12.0f;
 ImU32 rgba(int r, int g, int b, float a);

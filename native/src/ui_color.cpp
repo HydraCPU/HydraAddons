@@ -35,17 +35,19 @@ static ImU32 hueColor(float hue, float alpha) {
 	return ImGui::ColorConvertFloat4ToU32({r, g, b, alpha});
 }
 
-static void drawHeader(MenuFrame& frame, const PanelLayout& panel, const SettingUi& setting, float y, int rgb) {
+static bool drawHeader(MenuFrame& frame, const PanelLayout& panel, const SettingUi& setting, float y, int rgb) {
 	const float s = frame.scale;
 	const float right = panel.contentX + panel.contentWidth;
+	const ImVec2 min(right - 36 * s, y - 10 * s), max(right, y + 10 * s);
+	const bool hovered = frame.mouse.y >= panel.listTop && frame.mouse.y < panel.listBottom && inRect(frame.mouse, min, max);
 	drawCenteredText(frame.drawList, frame.regular, frame.labelSize, {panel.contentX, y}, frame.textWhite, setting.label.c_str());
 	char text[8];
 	std::snprintf(text, sizeof(text), "#%06X", static_cast<unsigned>(rgb & 0xFFFFFF));
 	const float width = frame.regular->CalcTextSizeA(frame.labelSize, FLT_MAX, 0, text).x;
-	drawCenteredText(frame.drawList, frame.regular, frame.labelSize, {right - width - 34 * s, y}, frame.textMuted, text);
-	const ImVec2 min(right - 25 * s, y - 8 * s), max(right, y + 8 * s);
-	frame.drawList->AddRectFilled(min, max, tint(rgb, frame.alpha), 4 * s);
-	frame.drawList->AddRect(min, max, frame.borderStrong, 4 * s);
+	drawCenteredText(frame.drawList, frame.regular, frame.labelSize, {min.x - width - 10 * s, y}, frame.textMuted, text);
+	frame.drawList->AddRectFilled(min, max, tint(rgb, frame.alpha), 5 * s);
+	frame.drawList->AddRect(min, max, hovered || setting.expansion > 0 ? frame.textMuted : frame.borderStrong, 5 * s);
+	return hovered && frame.clickedLeft && !frame.clickConsumed;
 }
 
 static void drawPresets(MenuFrame& frame, const PanelLayout& panel, ColorPicker& picker, float y) {
@@ -100,6 +102,21 @@ void drawColorPicker(MenuFrame& frame, const PanelLayout& panel, ModuleUi& modul
 	auto& picker = state.pickers[module.id + "|" + setting.id];
 	const int safeValue = std::isfinite(setting.value) ? (static_cast<int>(std::llround(setting.value)) & 0xFFFFFF) : 0xFFFFFF;
 	picker.select(safeValue);
+	if (drawHeader(frame, panel, setting, rowY + 14 * s, picker.rgb)) {
+		const bool opening = setting.expansion == 0;
+		state.openDropdown = opening ? module.id + "\x1f" + setting.id : "";
+		if (opening) {
+			float offset = 2 * s;
+			for (const auto& other : module.settings) {
+				if (&other == &setting) break;
+				offset += other.type == "COLOR" ? kColorRow * s : rowHeight(frame, other);
+			}
+			const float bottom = offset + kColorExpanded * s - (panel.listBottom - panel.listTop);
+			state.panelScrollTarget = std::clamp(state.panelScroll, std::min(offset, bottom), offset);
+		}
+		frame.clickConsumed = true;
+	}
+	if (setting.expansion == 0) return;
 	if (frame.clickedLeft && !frame.clickConsumed && frame.mouse.y >= panel.listTop && frame.mouse.y < panel.listBottom) {
 		const bool hue = inRect(frame.mouse, {min.x - 6 * s, hueY - 10 * s}, {max.x + 6 * s, hueY + 10 * s});
 		if (hue || inRect(frame.mouse, min, max)) {
@@ -123,7 +140,6 @@ void drawColorPicker(MenuFrame& frame, const PanelLayout& panel, ModuleUi& modul
 		picker.updateRgb();
 	}
 	drawPresets(frame, panel, picker, rowY + 208 * s);
-	drawHeader(frame, panel, setting, rowY + 10 * s, picker.rgb);
 	drawSpectrum(frame, picker, min, max, hueY);
 	if (picker.rgb != setting.value) {
 		setting.value = picker.rgb;

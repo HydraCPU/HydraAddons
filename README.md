@@ -14,6 +14,27 @@
 - Для меню, модулей и **Toggle key** автокликера можно назначить клавишу клавиатуры, **СКМ** или **Mouse 4–8**. Для привязки СКМ нажмите её дважды по карточке. Если меню открывается по СКМ, закрыть его можно той же кнопкой по пустому месту. При совпадении привязок меню имеет приоритет.
 - Профили конфигов хранятся в `config/hydraaddons/configs/<имя>.json`, активный профиль и общая клавиша меню — в `config/hydraaddons.json`.
 
+### General
+
+- **Party Commands** — чат-команды пати (`!w`, `!pt`, `!ptme`, `!allinv`, `!inv`, `!dt`, `!f1`–`!f7`, `!m1`–`!m7` и др.) с очередью отправки и баннером Downtime.
+- **Gyro Helper** — 3D-превью радиуса действия Gyrokinetic Wand (25-блоковый raycast, центральный блок и 10-блоковое кольцо).
+
+### Dungeons
+
+#### Clear
+
+- **Dungeon Map** — карта подземелья на C++ ImGui (OpenGL и Vulkan) с режимом **Cheat**, названиями комнат, счётчиком секретов, чекмарками, цветами дверей и позиционированием HUD.
+- **Door ESP**, **I Hate Doors**, **Breaker Helper**, **Door Keys** — подсветка обычных/Wither/Blood дверей, замена блоков дверей на стекло, помощник Dungeon Breaker и ESP/трейсер ключей.
+- **Dungeon Waypoints** и **Secrets** — подсветка секретов (сундуки, рычаги, эссенции, летучие мыши, предметы) и сундуков в пазлах, звук на секреты и подсветка кликнутых блоков.
+- **Puzzle Solvers** — солверы для Ice Fill, Water Board, Tic Tac Toe, Three Weirdos, Blaze, Quiz, Boulder, Creeper Beams, Teleport Maze и Silverfish с отдельными переключателями.
+- **Star Mob ESP**, **Room Alerts**, **Score Alerts**, **Auto Close Chest**, **Leap Menu**, **Teammate ESP**, **Architect Draft** — подсветка звёздных/скрытых мобов, уведомления комнат и 270/300 score, автозакрытие сундуков секретов, меню телепортации к тиммейтам, ESP союзников и автодобор Architect's First Draft.
+- **Blood Camp** — предсказание спавна мобов Watcher с 3D-таймером, Skip Alert, автонаведением (`MLP + MDN` / `MLP`) и режимами `Click` / `Trigger Bot`.
+
+#### General
+
+- **Chest Profit**, **Abilities Keybinds**, **Mask Timers** — подсчёт прибыли сундуков, бинды классовых способностей, таймеры Bonzo/Spirit Mask и Phoenix Pet.
+- **Auto GFS**, **Run Splits**, **Auto Requeue**, **Ragnarock Alerts**, **Bossbar Health**, **Mage Beam** — пополнение расходников, сплиты рана, автоперезапуск с учётом Downtime, алерты каста/отмены Ragnarock, HP боссов в боссбаре и скрытие/настройка Mage Beam.
+
 ### Slayers → General
 
 В **Visibility** можно по отдельности скрыть или вернуть разделы Zombie, Wolf, Spider, Enderman, Blaze и Vampire. General доступен всегда. Видимость влияет только на меню.
@@ -169,7 +190,7 @@ Keep Party Visible узнаёт состав пати из системных с
 
 ## Установка
 
-Поместите в папку `mods` файл `hydraaddons-1.0.23-beta.jar`, Fabric API и Fabric Language Kotlin.
+Поместите в папку `mods` файл `hydraaddons-1.0.24-beta.jar`, Fabric API и Fabric Language Kotlin.
 
 ## Сборка из исходников
 
@@ -183,7 +204,7 @@ Keep Party Visible узнаёт состав пати из системных с
 gradlew.bat build
 ```
 
-Gradle собирает нативную библиотеку текущей платформы через CMake и упаковывает её в `build/libs/hydraaddons-1.0.23-beta.jar`. На Linux это `libhydraaddons_native.so`, на Windows — `hydraaddons_native.dll`.
+Gradle собирает нативную библиотеку текущей платформы через CMake и упаковывает её в `build/libs/hydraaddons-1.0.24-beta.jar`. На Linux это `libhydraaddons_native.so`, на Windows — `hydraaddons_native.dll`.
 
 Чтобы собрать JAR для обеих систем, передайте путь к библиотеке второй платформы из той же версии исходников. Например, на Linux используйте `./gradlew build -PextraNative=/path/to/hydraaddons_native.dll`.
 

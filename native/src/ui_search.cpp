@@ -38,26 +38,45 @@ bool ModuleSearch::exactMatch(const std::string& value) const {
 	return !query.empty() && normalizeSearchText(value) == query;
 }
 
-static void drawPlaceholder(MenuFrame& frame, ImVec2 leftCenter, const char* text) {
+static void drawPlaceholder(MenuFrame& frame, ImVec2 leftCenter, float maxRight, const char* text) {
+	if (maxRight <= leftCenter.x) return;
+	frame.drawList->PushClipRect(ImVec2(leftCenter.x, leftCenter.y - frame.labelSize),
+								 ImVec2(maxRight, leftCenter.y + frame.labelSize), true);
 	ImFontBaked* baked = frame.regular->GetFontBaked(frame.labelSize);
 	const ImFontGlyph* glyph = baked ? baked->FindGlyph('H') : nullptr;
 	if (!glyph || !glyph->Visible || baked->Size <= 0.0f) {
 		drawCenteredText(frame.drawList, frame.regular, frame.labelSize, leftCenter, frame.textMuted, text);
+		frame.drawList->PopClipRect();
 		return;
 	}
 	const float ratio = frame.labelSize / baked->Size;
 	const float y = std::floor(leftCenter.y - (glyph->Y0 + glyph->Y1) * 0.5f * ratio + 0.5f);
 	frame.drawList->AddText(frame.regular, frame.labelSize, ImVec2(leftCenter.x, y), frame.textMuted, text);
+	frame.drawList->PopClipRect();
 }
 
 static void searchHint(MenuFrame& frame, ImVec2 min, ImVec2 max) {
 	const float s = frame.scale;
 	const float mid = (min.y + max.y) * 0.5f;
 	const float x = max.x - 52 * s;
-	frame.drawList->AddRect(ImVec2(x, mid - 9 * s), ImVec2(max.x - 6 * s, mid + 9 * s),
+	const float boxRight = max.x - 6 * s;
+	frame.drawList->AddRect(ImVec2(x, mid - 9 * s), ImVec2(boxRight, mid + 9 * s),
 							frame.borderStrong, 4 * s);
-	drawCenteredText(frame.drawList, frame.regular, std::round(10.f * s), ImVec2(x + 5 * s, mid),
+	const int first = frame.drawList->VtxBuffer.Size;
+	drawCenteredText(frame.drawList, frame.regular, std::max(1.0f, std::round(10.f * s)), ImVec2(x, mid),
 					 frame.textMuted, "Ctrl+K");
+	if (first == frame.drawList->VtxBuffer.Size) return;
+	float textLeft = frame.drawList->VtxBuffer[first].pos.x;
+	float textRight = textLeft;
+	for (int i = first + 1; i < frame.drawList->VtxBuffer.Size; ++i) {
+		const float vx = frame.drawList->VtxBuffer[i].pos.x;
+		textLeft = std::min(textLeft, vx);
+		textRight = std::max(textRight, vx);
+	}
+	const float shiftX = std::floor((x + boxRight - textLeft - textRight) * 0.5f + 0.5f);
+	if (shiftX == 0.0f) return;
+	for (int i = first; i < frame.drawList->VtxBuffer.Size; ++i)
+		frame.drawList->VtxBuffer[i].pos.x += shiftX;
 }
 
 static void selectConfigFromSearch(MenuFrame& frame, const std::string& name) {
@@ -74,7 +93,7 @@ float drawSearch(MenuFrame& frame, float right, float width) {
 	auto& search = frame.state.search;
 	const float s = frame.scale;
 	const float mid = frame.headerCenter;
-	const float left = right - std::min(236 * s, width * 0.48f);
+	const float left = right - std::min(268 * s, width * 0.52f);
 	const ImVec2 min(left, mid - 15 * s);
 	const ImVec2 max(right, mid + 15 * s);
 	const bool over = inRect(frame.mouse, min, max);
@@ -172,7 +191,7 @@ float drawSearch(MenuFrame& frame, float right, float width) {
 									ImVec2(right - 11 * s, mid + sign * 3 * s), color, 1.4f * s);
 		}
 	} else if (!search.focused) {
-		drawPlaceholder(frame, ImVec2(left + 28 * s, mid), "Search modules or configs");
+		drawPlaceholder(frame, ImVec2(left + 28 * s, mid), max.x - 58 * s, "Search modules or configs");
 		searchHint(frame, min, max);
 	}
 	return left;

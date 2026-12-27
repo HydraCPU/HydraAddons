@@ -1,0 +1,6 @@
+CC0 1.0 Universal (Public Domain Dedication)
+
+Bundled dungeon secret coordinates (secret_coords.json), puzzle solution tables
+(puzzles/*.json), and the Ice Fill Hamiltonian pathfinding algorithm derive from
+NoammAddons (https://github.com/Noamm9/NoammAddons) and quoi
+(https://github.com/jcnlk/quoi), released under CC0-1.0 / BSD-3-Clause terms.

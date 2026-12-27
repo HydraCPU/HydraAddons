@@ -108,6 +108,21 @@ static void drawCompact(const HudPanel& panel, const std::vector<std::string>& l
 static void drawSinglePanel(MenuState& state, HudPanel& panel, ImDrawList* draw, ImVec2 screen,
 							float scale, ImFont* regular, ImFont* bold, bool editing) {
 	if (!editing && !panel.visible) return;
+	if (panel.style == "dungeon_map") {
+		const ImVec2 logical = dungeonMapLogicalSize(panel.dungeon);
+		const float s = std::min({scale, screen.x / std::max(1.0f, logical.x), screen.y / std::max(1.0f, logical.y)});
+		const ImVec2 size(std::min(screen.x, std::round(logical.x * s)), std::min(screen.y, std::round(logical.y * s)));
+		const ImVec2 limits(std::max(0.f, screen.x - size.x), std::max(0.f, screen.y - size.y));
+		const float anchorX = std::isfinite(panel.anchor.x) ? std::clamp(panel.anchor.x, 0.f, 1.f) : 0.022f;
+		const float anchorY = std::isfinite(panel.anchor.y) ? std::clamp(panel.anchor.y, 0.f, 1.f) : 0.024f;
+		ImVec2 pos(std::round(limits.x * anchorX), std::round(limits.y * anchorY));
+		if (editing) {
+			editPosition(state, panel, pos, size, limits);
+			drawEditOverlay(draw, screen, pos, s, regular);
+		}
+		drawDungeonMap(panel.dungeon, panel.background, draw, pos, size, s, regular, bold, editing);
+		return;
+	}
 	if (panel.style == "compact") {
 		static const std::vector<std::string> preview{"140M/210M❤", "Laser: 5.2s"};
 		const auto& lines = editing && panel.lines.empty() ? preview : panel.lines;

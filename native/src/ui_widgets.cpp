@@ -16,7 +16,7 @@ static float optionListHeight(const SettingUi& setting) {
 }
 
 float rowHeight(const MenuFrame& frame, const SettingUi& setting) {
-	if (setting.type == "COLOR") return 228.f * frame.scale;
+	if (setting.type == "COLOR") return (setting.expansion > 0 ? kColorExpanded : kColorRow) * frame.scale;
 	if (setting.type == "TOGGLE" || setting.type == "POSITION") return 36.f * frame.scale;
 	if (setting.type == "RANGE" || setting.type == "SLIDER") return 46.f * frame.scale;
 	if (setting.type != "DROPDOWN" || setting.options.empty()) return fieldStride * frame.scale;

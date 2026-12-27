@@ -2,6 +2,33 @@ package com.hydraaddons
 
 import com.hydraaddons.combat.AutoClickerModule
 import com.hydraaddons.combat.AutoSprintModule
+import com.hydraaddons.dungeon.ArchitectDraftModule
+import com.hydraaddons.dungeon.AutoCloseChestModule
+import com.hydraaddons.dungeon.AutoGfsModule
+import com.hydraaddons.dungeon.AutoRequeueModule
+import com.hydraaddons.dungeon.BloodCampModule
+import com.hydraaddons.dungeon.BossbarHealthModule
+import com.hydraaddons.dungeon.BreakerHelperModule
+import com.hydraaddons.dungeon.ChestProfitModule
+import com.hydraaddons.dungeon.DoorEspModule
+import com.hydraaddons.dungeon.DoorKeysModule
+import com.hydraaddons.dungeon.DungeonAbilitiesModule
+import com.hydraaddons.dungeon.DungeonMapModule
+import com.hydraaddons.dungeon.DungeonWaypointsModule
+import com.hydraaddons.dungeon.IHateDoorsModule
+import com.hydraaddons.dungeon.LeapMenuModule
+import com.hydraaddons.dungeon.MageBeamModule
+import com.hydraaddons.dungeon.MaskTimersModule
+import com.hydraaddons.dungeon.PartyHelperModule
+import com.hydraaddons.dungeon.RagnarockModule
+import com.hydraaddons.dungeon.RoomAlertsModule
+import com.hydraaddons.dungeon.RunSplitsModule
+import com.hydraaddons.dungeon.ScoreAlertsModule
+import com.hydraaddons.dungeon.SecretsModule
+import com.hydraaddons.dungeon.StarMobEspModule
+import com.hydraaddons.dungeon.TeammateEspModule
+import com.hydraaddons.dungeon.puzzles.PuzzleSolversModule
+import com.hydraaddons.general.GyroHelperModule
 import com.hydraaddons.gui.GuiModule
 import com.hydraaddons.gui.MenuSchema
 import com.hydraaddons.module.Module
@@ -41,6 +68,33 @@ object ModuleRegistry {
 		BeaconAssistModule.build(),
 		StageInfoModule.build(),
 		CocoonEspModule.build(),
+		DungeonMapModule.build(),
+		DoorEspModule.build(),
+		DungeonWaypointsModule.build(),
+		PuzzleSolversModule.build(),
+		StarMobEspModule.build(),
+		AutoCloseChestModule.build(),
+		DoorKeysModule.build(),
+		RoomAlertsModule.build(),
+		ScoreAlertsModule.build(),
+		IHateDoorsModule.build(),
+		BreakerHelperModule.build(),
+		BloodCampModule.build(),
+		SecretsModule.build(),
+		LeapMenuModule.build(),
+		TeammateEspModule.build(),
+		ArchitectDraftModule.build(),
+		ChestProfitModule.build(),
+		DungeonAbilitiesModule.build(),
+		MaskTimersModule.build(),
+		AutoGfsModule.build(),
+		RunSplitsModule.build(),
+		PartyHelperModule.build(),
+		GyroHelperModule.build(),
+		AutoRequeueModule.build(),
+		RagnarockModule.build(),
+		BossbarHealthModule.build(),
+		MageBeamModule.build(),
 	)
 	private val states: Map<String, ModuleState> = modules.associate { it.id to ModuleState(it) }
 

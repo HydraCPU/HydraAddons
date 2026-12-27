@@ -22,10 +22,10 @@ object BeaconAssistModule {
 		defaultEnabled = false,
 		settings = listOf(
 			SettingSpec.Toggle(AIM_ASSIST, "Aim Assist", true),
-			SettingSpec.Slider(AIM_SPEED, "Aim Speed", 1.0, 100.0, 1.0, 35.0, "%"),
-			SettingSpec.Toggle(AUTO_CAST, "Auto Cast", false),
+			SettingSpec.Slider(AIM_SPEED, "Aim Speed", 1.0, 100.0, 1.0, 26.0, "%"),
+			SettingSpec.Toggle(AUTO_CAST, "Auto Cast", true),
 			SettingSpec.Range(CAST_DELAY, "Cast Delay", 0..10, 1..3, unit = "ticks"),
-			SettingSpec.Toggle(OTHER_BOSSES, "Other bosses", true),
+			SettingSpec.Toggle(OTHER_BOSSES, "Other bosses", false),
 		),
 	)
 }

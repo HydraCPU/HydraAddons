@@ -34,7 +34,7 @@ object SlayerTracersModule {
 			}
 		} + listOf(
 			SettingSpec.Color(BOSS_COLOR, "Boss Color", 0xFFFFFF),
-			SettingSpec.Color(MINIBOSS_COLOR, "Miniboss Color", 0xFFFFFF),
+			SettingSpec.Color(MINIBOSS_COLOR, "Miniboss Color", 0xFF0000),
 		),
 	)
 

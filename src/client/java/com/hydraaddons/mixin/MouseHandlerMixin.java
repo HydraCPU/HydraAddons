@@ -1,6 +1,7 @@
 package com.hydraaddons.mixin;
 
 import com.hydraaddons.combat.AutoClickerService;
+import com.hydraaddons.dungeon.DungeonAbilitiesService;
 import com.hydraaddons.gui.GuiController;
 import com.hydraaddons.gui.UiErrors;
 import com.hydraaddons.slayer.voidgloom.BeaconAssistService;
@@ -23,7 +24,8 @@ public class MouseHandlerMixin {
 		if (window != mc.getWindow().handle()) return;
 		try {
 			if (GuiController.INSTANCE.onMouseButton(info.button(), action) ||
-				AutoClickerService.INSTANCE.onMouseButton(info.button(), action)) {
+				AutoClickerService.INSTANCE.onMouseButton(info.button(), action) ||
+				DungeonAbilitiesService.INSTANCE.onMouseButton(info.button(), action)) {
 				mc.getFramerateLimitTracker().onInputReceived();
 				callback.cancel();
 				return;

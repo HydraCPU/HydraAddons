@@ -7,6 +7,80 @@ namespace hydra {
 
 using json = nlohmann::json;
 
+static void parseDungeonMap(const nlohmann::ordered_json& data, DungeonMapData& out) {
+	out = DungeonMapData{};
+	out.design = data.value("design", 0);
+	out.mapScale = data.value("scale", 1.0f);
+	out.bgOpacity = data.value("bgOpacity", 78);
+	out.accentColor = data.value("accentColor", 0x7C5CFF);
+	out.cheat = data.value("cheat", false);
+	out.darkenUnopened = data.value("darkenUnopened", 25);
+	out.showScore = data.value("showScore", true);
+	out.checkmarks = data.value("checkmarks", 0);
+	out.roomNames = data.value("roomNames", 0);
+	out.roomSecrets = data.value("roomSecrets", true);
+	out.playerNames = data.value("playerNames", 0);
+	out.currentRoom = data.value("currentRoom", true);
+	out.witherGlow = data.value("witherGlow", true);
+	out.gridCols = data.value("gridCols", 6);
+	out.gridRows = data.value("gridRows", 6);
+	out.floor = data.value("floor", std::string{"F7"});
+	out.clearedPercent = data.value("clearedPercent", 0);
+	out.timeText = data.value("timeText", std::string{"00:00"});
+	out.score = data.value("score", 0);
+	out.grade = data.value("grade", std::string{"D"});
+	out.secretsFound = data.value("secretsFound", 0);
+	out.secretsMissing = data.value("secretsMissing", 0);
+	out.secretsTotal = data.value("secretsTotal", 0);
+	out.secretsNeeded = data.value("secretsNeeded", 0);
+	out.unknownRooms = data.value("unknownRooms", 0);
+	out.crypts = data.value("crypts", 0);
+	out.deaths = data.value("deaths", 0);
+	out.mimic = data.value("mimic", false);
+	out.prince = data.value("prince", false);
+	out.currentCell = data.value("currentCell", -1);
+	if (data.contains("cells") && data.at("cells").is_array()) {
+		for (const auto& entry : data.at("cells")) {
+			DungeonCellUi cell;
+			cell.col = entry.value("c", 0);
+			cell.row = entry.value("r", 0);
+			cell.type = entry.value("t", 0);
+			cell.checkmark = entry.value("k", 0);
+			cell.explored = entry.value("e", false);
+			cell.groupId = entry.value("g", 0);
+			cell.name = entry.value("n", std::string{});
+			cell.secretsFound = entry.value("sf", -1);
+			cell.secretsTotal = entry.value("st", -1);
+			cell.hasMimic = entry.value("m", false);
+			out.cells.push_back(std::move(cell));
+		}
+	}
+	if (data.contains("doors") && data.at("doors").is_array()) {
+		for (const auto& entry : data.at("doors")) {
+			DungeonDoorUi door;
+			door.col = entry.value("c", 0);
+			door.row = entry.value("r", 0);
+			door.horizontal = entry.value("h", true);
+			door.type = entry.value("t", 0);
+			door.opened = entry.value("o", false);
+			out.doors.push_back(door);
+		}
+	}
+	if (data.contains("players") && data.at("players").is_array()) {
+		for (const auto& entry : data.at("players")) {
+			DungeonPlayerUi p;
+			p.name = entry.value("n", std::string{});
+			p.dungeonClass = entry.value("cl", 0);
+			p.x = entry.value("x", 0.0f);
+			p.z = entry.value("z", 0.0f);
+			p.yaw = entry.value("yaw", 0.0f);
+			p.self = entry.value("s", false);
+			p.dead = entry.value("d", false);
+			out.players.push_back(std::move(p));
+		}
+	}
+}
+
 static HudPanel parsePanel(const nlohmann::ordered_json& data) {
 	HudPanel next;
 	next.id = data.value("id", std::string{"slayer_info"});
@@ -17,7 +91,9 @@ static HudPanel parsePanel(const nlohmann::ordered_json& data) {
 	const float ay = data.at("y").get<int>() / 10000.f;
 	next.anchor = {std::isfinite(ax) ? std::clamp(ax, 0.f, 1.f) : 0.f,
 				   std::isfinite(ay) ? std::clamp(ay, 0.f, 1.f) : 0.f};
-	if (next.style == "compact") {
+	if (next.style == "dungeon_map") {
+		parseDungeonMap(data, next.dungeon);
+	} else if (next.style == "compact") {
 		if (data.contains("lines")) {
 			for (const auto& line : data.at("lines")) next.lines.push_back(line.get<std::string>());
 		}

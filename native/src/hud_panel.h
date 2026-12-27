@@ -1,6 +1,7 @@
 #pragma once
 
 #include "imgui.h"
+#include "hud_dungeon_map.h"
 #include <string>
 #include <vector>
 
@@ -18,6 +19,7 @@ struct HudPanel {
 	std::string status = "Idle";
 	std::vector<HudRow> rows;
 	std::vector<std::string> lines;
+	DungeonMapData dungeon;
 	ImVec2 anchor{};
 	bool visible = false;
 	bool background = true;

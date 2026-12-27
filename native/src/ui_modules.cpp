@@ -7,7 +7,7 @@ namespace hydra {
 
 static void drawSections(MenuFrame& frame, const CategoryUi& category, float& categoryY, ImVec2 itemMax) {
 	const float lineX = frame.winMin.x + 23.0f * frame.scale;
-	const float sectionStep = 28.0f * frame.scale;
+	const float sectionStep = 25.0f * frame.scale;
 	frame.drawList->AddLine(ImVec2(lineX, categoryY + 2.0f * frame.scale),
 							ImVec2(lineX, categoryY + sectionStep * (category.sections.size() - 0.5f)),
 							frame.borderSoft, frame.scale);

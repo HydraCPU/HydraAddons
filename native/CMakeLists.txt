@@ -24,6 +24,7 @@ add_library(hydraaddons_native SHARED
 	src/ui.cpp
 	src/ui_schema.cpp
 	src/hud_panel.cpp
+	src/hud_dungeon_map.cpp
 	src/ui_search.cpp
 	src/ui_draw.cpp
 	src/ui_modules.cpp

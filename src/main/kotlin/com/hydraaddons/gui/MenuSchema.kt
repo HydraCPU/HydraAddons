@@ -2,6 +2,7 @@ package com.hydraaddons.gui
 
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
+import com.hydraaddons.dungeon.DungeonSection
 import com.hydraaddons.module.Category
 import com.hydraaddons.module.ModuleState
 import com.hydraaddons.module.SettingSpec
@@ -44,6 +45,15 @@ internal object MenuSchema {
 			if (category == Category.SLAYERS) {
 				val sections = JsonArray()
 				for (section in states[SlayerVisibility.ID]?.let(SlayerVisibility::visibleSections).orEmpty()) {
+					val tab = JsonObject()
+					tab.addProperty("id", section.name)
+					tab.addProperty("name", section.displayName)
+					sections.add(tab)
+				}
+				item.add("sections", sections)
+			} else if (category == Category.DUNGEONS) {
+				val sections = JsonArray()
+				for (section in DungeonSection.entries) {
 					val tab = JsonObject()
 					tab.addProperty("id", section.name)
 					tab.addProperty("name", section.displayName)

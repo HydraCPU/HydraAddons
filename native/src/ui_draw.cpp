@@ -92,12 +92,35 @@ void drawIcon(ImDrawList* drawList, const std::string& name, ImVec2 c, float s, 
 		for (float side : {-1.0f, 1.0f}) {
 			drawList->AddCircleFilled(ImVec2(c.x + side * h * 0.34f, c.y), h * 0.17f, col, 12);
 		}
+	} else if (name == "dungeon") {
+		const float q = h * 0.44f;
+		const float g = h * 0.2f;
+		drawList->AddRect(ImVec2(c.x - h, c.y - h), ImVec2(c.x - g, c.y - g), col, 1.0f, 0, toggleHeight);
+		drawList->AddRect(ImVec2(c.x + g, c.y - h), ImVec2(c.x + h, c.y - g), col, 1.0f, 0, toggleHeight);
+		drawList->AddRect(ImVec2(c.x - h, c.y + g), ImVec2(c.x - g, c.y + h), col, 1.0f, 0, toggleHeight);
+		drawList->AddRectFilled(ImVec2(c.x + g, c.y + g), ImVec2(c.x + h, c.y + h), col, 1.0f);
+		drawList->AddLine(ImVec2(c.x - g, c.y - h + q), ImVec2(c.x + g, c.y - h + q), col, toggleHeight);
+		drawList->AddLine(ImVec2(c.x - h + q, c.y - g), ImVec2(c.x - h + q, c.y + g), col, toggleHeight);
+		drawList->AddLine(ImVec2(c.x - g, c.y + h - q), ImVec2(c.x + g, c.y + h - q), col, toggleHeight);
 	} else if (name == "eye") {
 		drawList->AddBezierQuadratic(ImVec2(c.x - h, c.y), ImVec2(c.x, c.y - h * 1.15f), ImVec2(c.x + h, c.y), col,
 									 toggleHeight);
 		drawList->AddBezierQuadratic(ImVec2(c.x - h, c.y), ImVec2(c.x, c.y + h * 1.15f), ImVec2(c.x + h, c.y), col,
 									 toggleHeight);
 		drawList->AddCircleFilled(c, s * 0.16f, col, 16);
+	} else if (name == "grid") {
+		const float g = h * 0.22f;
+		drawList->AddRect(ImVec2(c.x - h, c.y - h), ImVec2(c.x - g, c.y - g), col, 1.5f, 0, toggleHeight);
+		drawList->AddRect(ImVec2(c.x + g, c.y - h), ImVec2(c.x + h, c.y - g), col, 1.5f, 0, toggleHeight);
+		drawList->AddRect(ImVec2(c.x - h, c.y + g), ImVec2(c.x - g, c.y + h), col, 1.5f, 0, toggleHeight);
+		drawList->AddRect(ImVec2(c.x + g, c.y + g), ImVec2(c.x + h, c.y + h), col, 1.5f, 0, toggleHeight);
+	} else if (name == "users") {
+		drawList->AddCircle(ImVec2(c.x - h * 0.34f, c.y - h * 0.34f), s * 0.17f, col, 18, toggleHeight);
+		drawList->AddBezierQuadratic(ImVec2(c.x - h * 0.92f, c.y + h * 0.72f), ImVec2(c.x - h * 0.34f, c.y - h * 0.02f),
+									 ImVec2(c.x + h * 0.24f, c.y + h * 0.72f), col, toggleHeight);
+		drawList->AddCircle(ImVec2(c.x + h * 0.38f, c.y - h * 0.24f), s * 0.14f, col, 16, toggleHeight);
+		drawList->AddBezierQuadratic(ImVec2(c.x + h * 0.04f, c.y + h * 0.72f), ImVec2(c.x + h * 0.44f, c.y + h * 0.08f),
+									 ImVec2(c.x + h * 0.94f, c.y + h * 0.72f), col, toggleHeight);
 	} else if (name == "user") {
 		drawList->AddCircle(ImVec2(c.x, c.y - h * 0.35f), s * 0.22f, col, 20, toggleHeight);
 		drawList->AddBezierQuadratic(ImVec2(c.x - h * 0.7f, c.y + h * 0.72f), ImVec2(c.x, c.y - h * 0.05f),

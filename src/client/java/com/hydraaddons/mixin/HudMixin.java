@@ -1,8 +1,17 @@
 package com.hydraaddons.mixin;
 
+import com.hydraaddons.dungeon.BloodCampService;
+import com.hydraaddons.dungeon.ChestProfitService;
+import com.hydraaddons.dungeon.MaskTimersService;
+import com.hydraaddons.dungeon.PartyHelperService;
+import com.hydraaddons.dungeon.RagnarockService;
+import com.hydraaddons.dungeon.RoomAlertsService;
+import com.hydraaddons.dungeon.RunSplitsService;
+import com.hydraaddons.dungeon.SecretsService;
 import com.hydraaddons.gui.GuiController;
 import com.hydraaddons.gui.UiErrors;
 import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Hud;
 import org.spongepowered.asm.mixin.Mixin;
@@ -20,6 +29,51 @@ public class HudMixin {
 			}
 		} catch (RuntimeException | LinkageError error) {
 			UiErrors.report("hideCrosshair", error);
+		}
+	}
+
+	@Inject(method = "extractRenderState", at = @At("TAIL"))
+	private void hydraaddons_roomAlerts(GuiGraphicsExtractor extractor, DeltaTracker delta, CallbackInfo callback) {
+		Minecraft mc = Minecraft.getInstance();
+		try {
+			RoomAlertsService.INSTANCE.render(mc, extractor);
+		} catch (RuntimeException | LinkageError error) {
+			UiErrors.report("room alerts", error);
+		}
+		try {
+			MaskTimersService.INSTANCE.render(mc, extractor);
+		} catch (RuntimeException | LinkageError error) {
+			UiErrors.report("mask timers", error);
+		}
+		try {
+			ChestProfitService.INSTANCE.renderHud(mc, extractor);
+		} catch (RuntimeException | LinkageError error) {
+			UiErrors.report("chest profit hud", error);
+		}
+		try {
+			BloodCampService.INSTANCE.renderHud(mc, extractor);
+		} catch (RuntimeException | LinkageError error) {
+			UiErrors.report("blood camp hud", error);
+		}
+		try {
+			SecretsService.INSTANCE.renderHud(mc, extractor);
+		} catch (RuntimeException | LinkageError error) {
+			UiErrors.report("secrets hud", error);
+		}
+		try {
+			RunSplitsService.INSTANCE.renderHud(mc, extractor);
+		} catch (RuntimeException | LinkageError error) {
+			UiErrors.report("run splits hud", error);
+		}
+		try {
+			RagnarockService.INSTANCE.renderHud(mc, extractor);
+		} catch (RuntimeException | LinkageError error) {
+			UiErrors.report("ragnarock hud", error);
+		}
+		try {
+			PartyHelperService.INSTANCE.renderHud(mc, extractor);
+		} catch (RuntimeException | LinkageError error) {
+			UiErrors.report("party helper hud", error);
 		}
 	}
 }

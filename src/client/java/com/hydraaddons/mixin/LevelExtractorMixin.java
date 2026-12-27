@@ -1,5 +1,16 @@
 package com.hydraaddons.mixin;
 
+import com.hydraaddons.dungeon.BloodCampService;
+import com.hydraaddons.dungeon.DoorEspService;
+import com.hydraaddons.dungeon.DoorKeysService;
+import com.hydraaddons.dungeon.DungeonWaypointsService;
+import com.hydraaddons.dungeon.LeapMenuService;
+import com.hydraaddons.dungeon.MageBeamService;
+import com.hydraaddons.dungeon.SecretsService;
+import com.hydraaddons.dungeon.StarMobEspService;
+import com.hydraaddons.dungeon.TeammateEspService;
+import com.hydraaddons.dungeon.puzzles.PuzzleSolversService;
+import com.hydraaddons.general.GyroHelperService;
 import com.hydraaddons.gui.UiErrors;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.sugar.Local;
@@ -38,6 +49,11 @@ public class LevelExtractorMixin {
 		} catch (RuntimeException | LinkageError error) {
 			UiErrors.report("beacon tracer collection", error);
 		}
+		try {
+			DoorKeysService.INSTANCE.captureTracers(levelRenderState);
+		} catch (RuntimeException | LinkageError error) {
+			UiErrors.report("door key tracer collection", error);
+		}
 	}
 
 	@Inject(method = "extractGizmos", at = @At("HEAD"))
@@ -57,6 +73,56 @@ public class LevelExtractorMixin {
 		} catch (RuntimeException | LinkageError error) {
 			UiErrors.report("cocoon esp", error);
 		}
+		try {
+			DoorEspService.INSTANCE.emit(Minecraft.getInstance());
+		} catch (RuntimeException | LinkageError error) {
+			UiErrors.report("door esp", error);
+		}
+		try {
+			DungeonWaypointsService.INSTANCE.emit(Minecraft.getInstance());
+		} catch (RuntimeException | LinkageError error) {
+			UiErrors.report("dungeon waypoints", error);
+		}
+		try {
+			PuzzleSolversService.INSTANCE.emit(Minecraft.getInstance());
+		} catch (RuntimeException | LinkageError error) {
+			UiErrors.report("puzzle solvers", error);
+		}
+		try {
+			StarMobEspService.INSTANCE.emit(Minecraft.getInstance());
+		} catch (RuntimeException | LinkageError error) {
+			UiErrors.report("star mob esp", error);
+		}
+		try {
+			DoorKeysService.INSTANCE.emit(Minecraft.getInstance());
+		} catch (RuntimeException | LinkageError error) {
+			UiErrors.report("door keys esp", error);
+		}
+		try {
+			BloodCampService.INSTANCE.emit(Minecraft.getInstance());
+		} catch (RuntimeException | LinkageError error) {
+			UiErrors.report("blood camp esp", error);
+		}
+		try {
+			SecretsService.INSTANCE.emit(Minecraft.getInstance());
+		} catch (RuntimeException | LinkageError error) {
+			UiErrors.report("secrets esp", error);
+		}
+		try {
+			TeammateEspService.INSTANCE.emit(Minecraft.getInstance());
+		} catch (RuntimeException | LinkageError error) {
+			UiErrors.report("teammate esp", error);
+		}
+		try {
+			MageBeamService.INSTANCE.emit(Minecraft.getInstance());
+		} catch (RuntimeException | LinkageError error) {
+			UiErrors.report("mage beam", error);
+		}
+		try {
+			GyroHelperService.INSTANCE.emit(Minecraft.getInstance());
+		} catch (RuntimeException | LinkageError error) {
+			UiErrors.report("gyro helper", error);
+		}
 	}
 
 	@ModifyExpressionValue(method = "extractVisibleEntities", at = @At(value = "INVOKE",
@@ -74,7 +140,7 @@ public class LevelExtractorMixin {
 	@Inject(method = "isEntityVisible", at = @At("HEAD"), cancellable = true)
 	private void hydraaddons_hideEntities(Entity entity, Frustum frustum, double x, double y, double z, CallbackInfoReturnable<Boolean> callback) {
 		try {
-			if (SlayerFocusService.INSTANCE.shouldHideEntity(entity)) {
+			if (SlayerFocusService.INSTANCE.shouldHideEntity(entity) || LeapMenuService.INSTANCE.shouldHidePlayer(entity)) {
 				callback.setReturnValue(false);
 			}
 		} catch (RuntimeException | LinkageError error) {
