@@ -42,6 +42,9 @@ object AutoRequeueLogic {
 		return PartyCommandLogic.floorJoinCommand(floor.isMaster, floor.number)
 	}
 
+	fun effectivePartySize(trackedSize: Int, membersKnown: Boolean, dungeonTabSize: Int): Int =
+		if (membersKnown) trackedSize else maxOf(trackedSize, dungeonTabSize)
+
 	fun blockReason(
 		checkParty: Boolean,
 		inParty: Boolean,
@@ -50,11 +53,12 @@ object AutoRequeueLogic {
 		minPartySize: Int,
 		hasDowntime: Boolean,
 	): String? {
+		if (checkParty) {
+			if (!inParty) return "Not in a party."
+			if (!isLeader) return "You are not the party leader."
+			if (partySize < minPartySize) return "Not enough players in party! ($partySize/$minPartySize)"
+		}
 		if (hasDowntime) return "There are players in downtime!"
-		if (!checkParty) return null
-		if (!inParty) return "Not in a party."
-		if (!isLeader) return "You are not the party leader."
-		if (partySize < minPartySize) return "Party size ($partySize/$minPartySize) is too small."
 		return null
 	}
 }

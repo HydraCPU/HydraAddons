@@ -18,6 +18,9 @@ object StageInfoService : HudPanelSource {
 	private var lastTier: Int? = null
 	private var lastStatus: String? = null
 	private var lastBoss: UUID? = null
+	private var lastSeenAt = Long.MIN_VALUE
+
+	private const val BOSS_GAP_GRACE_MS = 1000L
 
 	@Volatile override var panel: HudPanel = StageInfoPanel.build(state, emptyList())
 		private set
@@ -34,6 +37,7 @@ object StageInfoService : HudPanelSource {
 		lastTier = null
 		lastStatus = null
 		lastBoss = null
+		lastSeenAt = Long.MIN_VALUE
 		publish(emptyList())
 	}
 
@@ -54,14 +58,20 @@ object StageInfoService : HudPanelSource {
 		}
 		val now = monotonicMillis()
 		val candidateId = observation?.uuid ?: missingOwner
-		if (candidateId == null) {
+		val activeId = candidateId ?: lastBoss?.takeIf {
+			now - lastSeenAt in 0L..BOSS_GAP_GRACE_MS && level.getEntity(it)?.isAlive == true
+		}
+		if (activeId == null) {
 			if (lastBoss != null || lastLines.isNotEmpty() || lastEnabled != state.enabled || version != ModuleRegistry.version) {
 				clear()
 			}
 			return
 		}
-		if (candidateId != lastBoss) {
-			lastBoss = candidateId
+		if (candidateId != null) {
+			lastSeenAt = now
+		}
+		if (activeId != lastBoss) {
+			lastBoss = activeId
 			lastStatus = null
 			lastTier = null
 			lastOwned = observation?.owned == true
@@ -73,9 +83,9 @@ object StageInfoService : HudPanelSource {
 		}
 		val allowedOwner = lastOwned || state.bool(StageInfoModule.OTHER_BOSSES)
 		val allowedTier = StageInfoModule.allowsTier(state, lastTier)
-		val entity = level.getEntity(candidateId)
+		val entity = level.getEntity(activeId)
 		val distanceSq = entity?.distanceToSqr(player) ?: Double.POSITIVE_INFINITY
-		val remaining = timer.update(candidateId, laserActive, now)
+		val remaining = timer.update(activeId, laserActive, now)
 		if (!allowedOwner || !allowedTier || !SlayerBossScope.allows(lastOwned, distanceSq, playerActive)) {
 			publish(emptyList())
 			return

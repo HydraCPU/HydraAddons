@@ -1,6 +1,7 @@
 package com.hydraaddons.dungeon
 
 import com.hydraaddons.ModuleRegistry
+import com.hydraaddons.dungeon.f7.F7HubService
 import com.hydraaddons.dungeon.puzzles.PuzzleSolversService
 import com.hydraaddons.gui.HudPanel
 import com.hydraaddons.gui.HudPanelSource
@@ -13,7 +14,6 @@ import net.minecraft.core.BlockPos
 import net.minecraft.core.component.DataComponents
 import net.minecraft.network.chat.Component
 import net.minecraft.network.protocol.game.ClientboundEntityEventPacket
-import net.minecraft.world.entity.EquipmentSlot
 import net.minecraft.world.entity.monster.zombie.Zombie
 import net.minecraft.world.item.MapItem
 import net.minecraft.world.level.GameType
@@ -75,6 +75,7 @@ object DungeonMapService : HudPanelSource {
 
 	val inDungeon: Boolean get() = runState.inDungeon
 	val inBoss: Boolean get() = runState.stats.inBoss
+	val isPaulActive: Boolean get() = DungeonMayorService.paulActive
 	val witherKeys: Int get() = runState.witherKeys
 	val hasBloodKey: Boolean get() = runState.hasBloodKey
 	val snapshot: DungeonSnapshot? get() = lastSnapshot
@@ -91,6 +92,8 @@ object DungeonMapService : HudPanelSource {
 	fun isKnownTeammate(name: String): Boolean = runState.playerClasses.keys.any { it.equals(name, ignoreCase = true) }
 
 	fun isPlayerDead(name: String): Boolean = runState.deadPlayers.any { it.equals(name, ignoreCase = true) }
+
+	fun partyMemberCount(): Int = maxOf(runState.teamOrder.size, runState.playerClasses.size)
 
 	fun scannedRoom(cell: Int): ScannedRoom? {
 		if (cell !in 0 until 36) return null
@@ -140,7 +143,11 @@ object DungeonMapService : HudPanelSource {
 			AutoRequeueService.isEnabled() ||
 			RagnarockService.isEnabled() ||
 			BossbarHealthService.isEnabled() ||
-			MageBeamService.isEnabled()
+			MageBeamService.isEnabled() ||
+			TerracottaTimerService.isEnabled() ||
+			AutoGyroService.isEnabled() ||
+			LividSolverService.isEnabled() ||
+			F7HubService.isAnyEnabled()
 
 	private fun resetDependentServices() {
 		PlayerHeadCache.clear()
@@ -164,6 +171,10 @@ object DungeonMapService : HudPanelSource {
 		AutoRequeueService.reset()
 		RagnarockService.reset()
 		MageBeamService.reset()
+		TerracottaTimerService.reset()
+		AutoGyroService.reset()
+		LividSolverService.reset()
+		F7HubService.reset()
 	}
 
 	fun chat(content: Component) {
@@ -171,11 +182,13 @@ object DungeonMapService : HudPanelSource {
 		val text = content.string
 		if (text.isEmpty()) return
 		val wasInBoss = runState.stats.inBoss
-		runState.onChat(text)
+		val selfName = Minecraft.getInstance().player?.gameProfile?.name().orEmpty()
+		runState.onChat(text, selfName)
 		if (LeapMenuLogic.parseDoorOpener(text) != null) {
 			openedWitherDoors++
 		}
 		if (text.contains("Mort: Here, I found this map")) {
+			DungeonMayorService.refreshIfNeeded()
 			scanner.clear()
 			roomSecrets.clear()
 			knownWitherDoors.clear()
@@ -205,16 +218,11 @@ object DungeonMapService : HudPanelSource {
 	}
 
 	fun entityEvent(packet: ClientboundEntityEventPacket) {
-		if (!runState.inDungeon || !runState.stats.floor.hasMimic || runState.stats.mimicKilled) return
+		if (!runState.inDungeon || runState.stats.inBoss || !runState.stats.floor.hasMimic || runState.stats.mimicKilled) return
 		if (packet.eventId.toInt() != 3) return
 		val level = Minecraft.getInstance().level ?: return
 		val entity = packet.getEntity(level) as? Zombie ?: return
-		if (!entity.isBaby) return
-		val unarmored = entity.getItemBySlot(EquipmentSlot.HEAD).isEmpty &&
-			entity.getItemBySlot(EquipmentSlot.CHEST).isEmpty &&
-			entity.getItemBySlot(EquipmentSlot.LEGS).isEmpty &&
-			entity.getItemBySlot(EquipmentSlot.FEET).isEmpty
-		if (unarmored) runState.markMimicKilled()
+		if (entity.isBaby) runState.markMimicKilled()
 	}
 
 	fun tick(mc: Minecraft) {
@@ -238,6 +246,7 @@ object DungeonMapService : HudPanelSource {
 			if (runState.inDungeon) {
 				runState.updateTabList(readTabList(mc))
 				if (!wasInDungeon || previousFloor != runState.stats.floor) {
+					DungeonMayorService.refreshIfNeeded()
 					scanner.clear()
 					roomSecrets.clear()
 					knownWitherDoors.clear()
@@ -339,10 +348,11 @@ object DungeonMapService : HudPanelSource {
 		lastVersion = ModuleRegistry.version
 		lastEnabled = state.enabled
 		lastInDungeon = runState.inDungeon
-		val next = DungeonMapPanel.build(state, lastSnapshot, runState.inDungeon, screenAllowed = true)
+		val autoPaul = DungeonMayorService.paulActive
+		val next = DungeonMapPanel.build(state, lastSnapshot, runState.inDungeon, screenAllowed = true, autoPaul = autoPaul)
 		if (next != basePanel) {
 			basePanel = next
-			hiddenBasePanel = DungeonMapPanel.build(state, lastSnapshot, runState.inDungeon, screenAllowed = false)
+			hiddenBasePanel = DungeonMapPanel.build(state, lastSnapshot, runState.inDungeon, screenAllowed = false, autoPaul = autoPaul)
 		}
 	}
 

@@ -145,8 +145,8 @@ object ChestProfitService : HudPanelSource {
 			GLFW.glfwGetKey(win, GLFW.GLFW_KEY_RIGHT_CONTROL) == GLFW.GLFW_PRESS
 		val evaluation = evaluateRewardChest(screen, chestType) ?: return false
 		val rerollItem = screen.menu.container.getItem(50)
-		val lastLine = rerollItem.get(DataComponents.LORE)?.lines()?.lastOrNull()?.string
-		if (!ChestProfitLogic.shouldBlockReroll(evaluation.profit, threshold, ctrlDown, lastLine)) return false
+		val rerollLore = rerollItem.get(DataComponents.LORE)?.lines()?.map { it.string }.orEmpty()
+		if (!ChestProfitLogic.shouldBlockReroll(evaluation.profit, threshold, ctrlDown, rerollLore)) return false
 		mc.player?.sendSystemMessage(Component.literal("§c[HydraAddons] Blocked chest reroll (${ChestProfitLogic.formatCoins(evaluation.profit, signed = true)}). Hold CTRL to override."))
 		return true
 	}
@@ -316,7 +316,7 @@ object ChestProfitService : HudPanelSource {
 		val customData = stack.get(DataComponents.CUSTOM_DATA)
 		val rawId = skyBlockItemId(customData)
 
-		if (rawId == "ENCHANTED_BOOK" || stack.item === Items.ENCHANTED_BOOK || cleanName.equals("Enchanted Book", ignoreCase = true)) {
+		if (rawId == "ENCHANTED_BOOK" || stack.item === Items.ENCHANTED_BOOK || cleanName.startsWith("Enchanted Book", ignoreCase = true)) {
 			val tag = customData?.copyTag()
 			val enchants = tag?.getCompound("enchantments")?.orElse(null)
 				?: tag?.getCompound("ExtraAttributes")?.orElse(null)?.getCompound("enchantments")?.orElse(null)
@@ -326,16 +326,15 @@ object ChestProfitService : HudPanelSource {
 				if (level > 0) {
 					val id = "ENCHANTMENT_${enchantId.uppercase(Locale.ROOT)}_$level"
 					val display = stack.get(DataComponents.LORE)?.lines()?.firstOrNull()?.string?.let(DungeonRunState::stripFormatting)
-						?.takeIf { !it.equals("Combinable in Anvil", ignoreCase = true) }
+						?.takeIf { it.isNotBlank() && !it.equals("Combinable in Anvil", ignoreCase = true) }
 						?: enchantId.replace('_', ' ')
 					return ChestDropEntry(id, display, stack.count, isEssence = false)
 				}
 			}
+			val formattedHover = componentToFormatted(stack.hoverName)
 			val formattedLore = stack.get(DataComponents.LORE)?.lines()?.map(::componentToFormatted).orEmpty()
-			val id = ChestProfitLogic.enchantedBookFromLore(formattedLore) ?: return null
-			val displayLine = formattedLore.firstOrNull { !DungeonRunState.stripFormatting(it).equals("Combinable in Anvil", ignoreCase = true) && DungeonRunState.stripFormatting(it).isNotBlank() }
-				?.let(DungeonRunState::stripFormatting) ?: cleanName
-			return ChestDropEntry(id, displayLine, stack.count, isEssence = false)
+			val resolved = ChestProfitLogic.enchantedBookFromItem(formattedHover, formattedLore) ?: return null
+			return ChestDropEntry(resolved.first, resolved.second.ifBlank { cleanName }, stack.count, isEssence = false)
 		}
 
 		if (rawId == "PET") {
@@ -437,7 +436,7 @@ object ChestProfitService : HudPanelSource {
 				graphics.text(font, right, x + width - 8 - font.width(right), cy, 0xFF98E6B0.toInt(), false)
 				cy += 11
 			}
-		} else if (prices.updatedAtMs == 0L) {
+		} else if (prices.bazaarSell.isEmpty() && prices.lowestBin.isEmpty()) {
 			graphics.text(font, "Loading prices...", x + 8, cy, 0xFF8C92A4.toInt(), false)
 		}
 	}
@@ -447,23 +446,23 @@ object ChestProfitService : HudPanelSource {
 
 	private fun ensurePricesFresh() {
 		val now = monotonicMillis()
-		if (prices.updatedAtMs > 0L && now - prices.updatedAtMs < REFRESH_MS) return
+		val current = prices
+		if (!current.needsRefresh(now, REFRESH_MS)) return
 		if (now - lastAttemptAt < 15_000L) return
 		if (!fetching.compareAndSet(false, true)) return
 		lastAttemptAt = now
+		val expired = current.updatedAtMs > 0L && now - current.updatedAtMs >= REFRESH_MS
+		val needBazaar = expired || current.bazaarSell.isEmpty()
+		val needLowestBin = expired || current.lowestBin.isEmpty()
+		val needItems = expired || current.nameToId.isEmpty()
 		Thread.ofVirtual().name("hydraaddons-chest-prices").start {
 			try {
-				val bazaar = fetchText(BAZAAR_URL)?.let(MarketPriceParser::parseBazaar).orEmpty()
-				val lowestBinRaw = fetchText(LOWEST_BIN_PRIMARY) ?: fetchText(LOWEST_BIN_FALLBACK)
+				val bazaar = if (needBazaar) fetchText(BAZAAR_URL)?.let(MarketPriceParser::parseBazaar).orEmpty() else emptyMap()
+				val lowestBinRaw = if (needLowestBin) fetchText(LOWEST_BIN_PRIMARY) ?: fetchText(LOWEST_BIN_FALLBACK) else null
 				val lowestBin = lowestBinRaw?.let(MarketPriceParser::parseLowestBins).orEmpty()
-				val nameToId = fetchText(ITEMS_URL)?.let(MarketPriceParser::parseSkyblockItems).orEmpty()
+				val nameToId = if (needItems) fetchText(ITEMS_URL)?.let(MarketPriceParser::parseSkyblockItems).orEmpty() else emptyMap()
 				if (bazaar.isNotEmpty() || lowestBin.isNotEmpty() || nameToId.isNotEmpty()) {
-					prices = MarketPriceSnapshot(
-						bazaarSell = if (bazaar.isNotEmpty()) bazaar else prices.bazaarSell,
-						lowestBin = if (lowestBin.isNotEmpty()) lowestBin else prices.lowestBin,
-						nameToId = if (nameToId.isNotEmpty()) nameToId else prices.nameToId,
-						updatedAtMs = monotonicMillis(),
-					)
+					prices = prices.merge(bazaar, lowestBin, nameToId, monotonicMillis())
 				}
 			} catch (error: RuntimeException) {
 				UiErrors.report("chest profit market fetch", error)

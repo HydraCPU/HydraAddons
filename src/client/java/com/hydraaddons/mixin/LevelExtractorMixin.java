@@ -5,10 +5,13 @@ import com.hydraaddons.dungeon.DoorEspService;
 import com.hydraaddons.dungeon.DoorKeysService;
 import com.hydraaddons.dungeon.DungeonWaypointsService;
 import com.hydraaddons.dungeon.LeapMenuService;
+import com.hydraaddons.dungeon.LividSolverService;
 import com.hydraaddons.dungeon.MageBeamService;
 import com.hydraaddons.dungeon.SecretsService;
 import com.hydraaddons.dungeon.StarMobEspService;
 import com.hydraaddons.dungeon.TeammateEspService;
+import com.hydraaddons.dungeon.TerracottaTimerService;
+import com.hydraaddons.dungeon.f7.F7HubService;
 import com.hydraaddons.dungeon.puzzles.PuzzleSolversService;
 import com.hydraaddons.general.GyroHelperService;
 import com.hydraaddons.gui.UiErrors;
@@ -53,6 +56,16 @@ public class LevelExtractorMixin {
 			DoorKeysService.INSTANCE.captureTracers(levelRenderState);
 		} catch (RuntimeException | LinkageError error) {
 			UiErrors.report("door key tracer collection", error);
+		}
+		try {
+			LividSolverService.INSTANCE.captureTracers(levelRenderState);
+		} catch (RuntimeException | LinkageError error) {
+			UiErrors.report("livid tracer collection", error);
+		}
+		try {
+			F7HubService.INSTANCE.captureTracers(levelRenderState);
+		} catch (RuntimeException | LinkageError error) {
+			UiErrors.report("f7 tracer collection", error);
 		}
 	}
 
@@ -123,6 +136,21 @@ public class LevelExtractorMixin {
 		} catch (RuntimeException | LinkageError error) {
 			UiErrors.report("gyro helper", error);
 		}
+		try {
+			TerracottaTimerService.INSTANCE.emit(Minecraft.getInstance());
+		} catch (RuntimeException | LinkageError error) {
+			UiErrors.report("terracotta timer", error);
+		}
+		try {
+			LividSolverService.INSTANCE.emit(Minecraft.getInstance());
+		} catch (RuntimeException | LinkageError error) {
+			UiErrors.report("livid solver", error);
+		}
+		try {
+			F7HubService.INSTANCE.emit(Minecraft.getInstance());
+		} catch (RuntimeException | LinkageError error) {
+			UiErrors.report("f7 hub esp", error);
+		}
 	}
 
 	@ModifyExpressionValue(method = "extractVisibleEntities", at = @At(value = "INVOKE",
@@ -140,7 +168,9 @@ public class LevelExtractorMixin {
 	@Inject(method = "isEntityVisible", at = @At("HEAD"), cancellable = true)
 	private void hydraaddons_hideEntities(Entity entity, Frustum frustum, double x, double y, double z, CallbackInfoReturnable<Boolean> callback) {
 		try {
-			if (SlayerFocusService.INSTANCE.shouldHideEntity(entity) || LeapMenuService.INSTANCE.shouldHidePlayer(entity)) {
+			if (SlayerFocusService.INSTANCE.shouldHideEntity(entity)
+				|| LeapMenuService.INSTANCE.shouldHidePlayer(entity)
+				|| LividSolverService.INSTANCE.shouldHideEntity(Minecraft.getInstance(), entity)) {
 				callback.setReturnValue(false);
 			}
 		} catch (RuntimeException | LinkageError error) {

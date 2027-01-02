@@ -6,18 +6,16 @@ import com.hydraaddons.module.SettingSpec
 
 object TeammateEspModule {
 	const val ID = "teammate_esp"
-	const val HIGHLIGHT = "highlight"
 	const val DRAW_NAME = "draw_name"
 
 	fun build() = GenericModule(
 		id = ID,
 		name = "Teammate ESP",
-		description = "Highlight Catacombs teammates by class color and show names through walls.",
+		description = "Show Catacombs teammate names by class color through walls.",
 		category = Category.DUNGEONS,
 		section = DungeonSection.CLEAR.name,
 		defaultEnabled = true,
 		settings = listOf(
-			SettingSpec.Toggle(HIGHLIGHT, "Highlight Teammates", true),
 			SettingSpec.Toggle(DRAW_NAME, "Show Teammate Name", true),
 		),
 	)

@@ -2,6 +2,7 @@ package com.hydraaddons.mixin;
 
 import com.hydraaddons.dungeon.ChestProfitService;
 import com.hydraaddons.dungeon.LeapMenuService;
+import com.hydraaddons.dungeon.f7.TerminalSolverService;
 import com.hydraaddons.gui.UiErrors;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -34,21 +35,12 @@ public class AbstractContainerScreenMixin {
 		}
 	}
 
-	@Inject(method = "extractRenderState", at = @At("HEAD"), cancellable = true)
-	private void hydraaddons_leapMenuRender(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick, CallbackInfo callback) {
-		try {
-			if (LeapMenuService.INSTANCE.renderCustomMenu((AbstractContainerScreen<?>) (Object) this, graphics, mouseX, mouseY)) {
-				callback.cancel();
-			}
-		} catch (RuntimeException | LinkageError error) {
-			UiErrors.report("leap menu render", error);
-		}
-	}
-
 	@Inject(method = "mouseClicked", at = @At("HEAD"), cancellable = true)
 	private void hydraaddons_leapMenuMouseClick(MouseButtonEvent event, boolean doubleClick, CallbackInfoReturnable<Boolean> callback) {
 		try {
-			if (LeapMenuService.INSTANCE.onMouseClick((AbstractContainerScreen<?>) (Object) this, event)) {
+			AbstractContainerScreen<?> screen = (AbstractContainerScreen<?>) (Object) this;
+			if (LeapMenuService.INSTANCE.onMouseClick(screen, event)
+				|| TerminalSolverService.INSTANCE.onMouseClick(screen, event)) {
 				callback.setReturnValue(true);
 			}
 		} catch (RuntimeException | LinkageError error) {
@@ -59,7 +51,9 @@ public class AbstractContainerScreenMixin {
 	@Inject(method = "keyPressed", at = @At("HEAD"), cancellable = true)
 	private void hydraaddons_leapMenuKeyPress(KeyEvent event, CallbackInfoReturnable<Boolean> callback) {
 		try {
-			if (LeapMenuService.INSTANCE.onKeyPressed((AbstractContainerScreen<?>) (Object) this, event)) {
+			AbstractContainerScreen<?> screen = (AbstractContainerScreen<?>) (Object) this;
+			if (LeapMenuService.INSTANCE.onKeyPressed(screen, event)
+				|| TerminalSolverService.INSTANCE.onKeyPressed(screen, event)) {
 				callback.setReturnValue(true);
 			}
 		} catch (RuntimeException | LinkageError error) {

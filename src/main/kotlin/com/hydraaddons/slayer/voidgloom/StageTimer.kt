@@ -8,9 +8,14 @@ import com.hydraaddons.module.ModuleState
 import java.util.Locale
 import java.util.UUID
 
-class StageTimer(private val durationMs: Long = LASER_DURATION_MS) {
+class StageTimer(
+	private val durationMs: Long = LASER_DURATION_MS,
+	private val displayGraceMs: Long = LASER_DISPLAY_GRACE_MS,
+	private val offGraceMs: Long = LASER_OFF_GRACE_MS,
+) {
 	private var trackedBoss: UUID? = null
 	private var laserStartedAt: Long? = null
+	private var lastLaserAt: Long? = null
 
 	fun update(boss: UUID?, laserActive: Boolean, nowMs: Long): Long? {
 		if (boss == null) {
@@ -20,22 +25,35 @@ class StageTimer(private val durationMs: Long = LASER_DURATION_MS) {
 		if (boss != trackedBoss) {
 			trackedBoss = boss
 			laserStartedAt = null
+			lastLaserAt = null
 		}
-		if (!laserActive) {
+		if (laserActive) {
+			val started = laserStartedAt ?: nowMs.also { laserStartedAt = it }
+			lastLaserAt = nowMs
+			return (durationMs - (nowMs - started)).coerceAtLeast(0L)
+		}
+		val started = laserStartedAt ?: return null
+		val remaining = (durationMs - (nowMs - started)).coerceAtLeast(0L)
+		val lastActive = lastLaserAt
+		val gap = if (lastActive != null) nowMs - lastActive else Long.MAX_VALUE
+		if (remaining <= 0L || gap !in 0L..offGraceMs) {
 			laserStartedAt = null
+			lastLaserAt = null
 			return null
 		}
-		val started = laserStartedAt ?: nowMs.also { laserStartedAt = it }
-		return (durationMs - (nowMs - started)).coerceAtLeast(0L)
+		return if (gap <= displayGraceMs) remaining else null
 	}
 
 	fun clear() {
 		trackedBoss = null
 		laserStartedAt = null
+		lastLaserAt = null
 	}
 
 	companion object {
 		const val LASER_DURATION_MS = 6500L
+		const val LASER_DISPLAY_GRACE_MS = 350L
+		const val LASER_OFF_GRACE_MS = 1200L
 	}
 }
 

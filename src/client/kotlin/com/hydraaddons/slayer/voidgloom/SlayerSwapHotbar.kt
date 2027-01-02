@@ -20,6 +20,11 @@ object SlayerSwapHotbar {
 	fun weaponAt(inventory: Inventory, slot: Int): SlayerSwapWeapon? =
 		if (slot in SlayerSwapPlan.HOTBAR) identify(slot, inventory.getItem(slot)) else null
 
+	fun weaponFor(stack: ItemStack): SlayerSwapWeapon? {
+		if (stack.isEmpty) return null
+		return matchWeapon(stack, skyBlockItemId(stack.get(DataComponents.CUSTOM_DATA)))
+	}
+
 	fun apply(inventory: Inventory, request: SlayerSwapRequest): Boolean {
 		if (request.fromSlot == request.toSlot || inventory.selectedSlot != request.fromSlot ||
 			weaponAt(inventory, request.toSlot) != request.weapon) return false
@@ -38,7 +43,10 @@ object SlayerSwapHotbar {
 			lastData[slot] = data
 			lastId[slot] = skyBlockItemId(data)
 		}
-		val id = lastId[slot]
+		return matchWeapon(stack, lastId[slot])
+	}
+
+	private fun matchWeapon(stack: ItemStack, id: String?): SlayerSwapWeapon? {
 		if (id != null) return SlayerSwapWeapon.entries.firstOrNull {
 			it.itemId.equals(id, ignoreCase = true) || id.equals("STARRED_${it.itemId}", ignoreCase = true)
 		}

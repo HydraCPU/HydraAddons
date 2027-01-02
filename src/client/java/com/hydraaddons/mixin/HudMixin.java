@@ -3,12 +3,14 @@ package com.hydraaddons.mixin;
 import com.hydraaddons.dungeon.BloodCampService;
 import com.hydraaddons.dungeon.ChestProfitService;
 import com.hydraaddons.dungeon.DungeonMapTabLayer;
+import com.hydraaddons.dungeon.LividSolverService;
 import com.hydraaddons.dungeon.MaskTimersService;
 import com.hydraaddons.dungeon.PartyHelperService;
 import com.hydraaddons.dungeon.RagnarockService;
 import com.hydraaddons.dungeon.RoomAlertsService;
 import com.hydraaddons.dungeon.RunSplitsService;
 import com.hydraaddons.dungeon.SecretsService;
+import com.hydraaddons.dungeon.f7.F7HubService;
 import com.hydraaddons.gui.GuiController;
 import com.hydraaddons.gui.UiErrors;
 import net.minecraft.client.DeltaTracker;
@@ -91,6 +93,16 @@ public class HudMixin {
 			PartyHelperService.INSTANCE.renderHud(mc, extractor);
 		} catch (RuntimeException | LinkageError error) {
 			UiErrors.report("party helper hud", error);
+		}
+		try {
+			LividSolverService.INSTANCE.renderHud(mc, extractor);
+		} catch (RuntimeException | LinkageError error) {
+			UiErrors.report("livid solver hud", error);
+		}
+		try {
+			F7HubService.INSTANCE.renderHud(mc, extractor);
+		} catch (RuntimeException | LinkageError error) {
+			UiErrors.report("f7 hub hud", error);
 		}
 	}
 }

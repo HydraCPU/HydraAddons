@@ -1,5 +1,7 @@
 package com.hydraaddons.combat
 
+import com.hydraaddons.client.VanillaClickController
+import com.hydraaddons.util.VanillaClickButton
 import com.hydraaddons.util.skyBlockItemId
 import com.hydraaddons.combat.AutoClickerModule as Clicker
 import com.hydraaddons.gui.GuiController
@@ -100,7 +102,7 @@ object AutoClickerService {
 		if (!canRepeat(mc)) return
 		val attack = mc.options.keyAttack as KeyMappingAccessor
 		if (schedule.take(now, state.range(Clicker.CPS), state.bool(Clicker.GAUSSIAN), attack.hydraaddons_clickCount() > 0)) {
-			attack.hydraaddons_setClickCount(1)
+			VanillaClickController.queueKeybindClick(mc, VanillaClickButton.LEFT, repick = false)
 		}
 		repeating = heldKey != null
 	}

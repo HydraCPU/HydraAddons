@@ -197,6 +197,7 @@ data class MergedDungeonMap(
 
 data class DungeonStats(
 	val floor: DungeonFloor = DungeonFloor.F7,
+	val hasStarted: Boolean = false,
 	val inBoss: Boolean = false,
 	val clearedPercent: Int = 0,
 	val timeSeconds: Int = 0,
@@ -208,12 +209,13 @@ data class DungeonStats(
 	val completedPuzzles: Int = 0,
 	val totalPuzzles: Int = 0,
 	val failedPuzzles: Int = 0,
+	val trackedPuzzles: Int = 0,
 	val completedRooms: Int = 0,
 	val unknownRooms: Int = 0,
 	val mimicKilled: Boolean = false,
 	val princeKilled: Boolean = false,
+	val batCount: Int = 0,
 	val bloodDone: Boolean = false,
-	val spiritPet: Boolean = false,
 )
 
 data class DungeonScoreResult(

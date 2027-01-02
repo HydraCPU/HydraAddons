@@ -97,9 +97,39 @@ data class MarketPriceSnapshot(
 	val nameToId: Map<String, String> = emptyMap(),
 	val updatedAtMs: Long = 0L,
 ) {
+	fun isComplete(): Boolean =
+		bazaarSell.isNotEmpty() && lowestBin.isNotEmpty() && nameToId.isNotEmpty()
+
+	fun needsRefresh(nowMs: Long, refreshMs: Long): Boolean =
+		!isComplete() || updatedAtMs <= 0L || nowMs - updatedAtMs >= refreshMs
+
+	fun merge(
+		bazaar: Map<String, Long>,
+		lowestBin: Map<String, Long>,
+		nameToId: Map<String, String>,
+		nowMs: Long,
+	): MarketPriceSnapshot {
+		val nextBazaar = if (bazaar.isNotEmpty()) bazaar else this.bazaarSell
+		val nextLowestBin = if (lowestBin.isNotEmpty()) lowestBin else this.lowestBin
+		val nextNameToId = if (nameToId.isNotEmpty()) nameToId else this.nameToId
+		val complete = nextBazaar.isNotEmpty() && nextLowestBin.isNotEmpty() && nextNameToId.isNotEmpty()
+		return MarketPriceSnapshot(
+			bazaarSell = nextBazaar,
+			lowestBin = nextLowestBin,
+			nameToId = nextNameToId,
+			updatedAtMs = if (complete) nowMs else 0L,
+		)
+	}
+
 	fun unitPrice(rawId: String): Long? {
 		val key = rawId.uppercase(Locale.ROOT).removePrefix("STARRED_")
 		if (key.isEmpty() || key in BLACKLISTED_DROPS) return null
+		directPrice(key)?.let { return it }
+		val alt = alternateEnchantmentId(key) ?: return null
+		return directPrice(alt)
+	}
+
+	private fun directPrice(key: String): Long? {
 		bazaarSell[key]?.let { return it }
 		lowestBin[key]?.let { return it }
 		val bookBin = toLowestBinId(key)
@@ -127,6 +157,17 @@ data class MarketPriceSnapshot(
 			val level = itemId.substring(sep + 1)
 			if (level.toIntOrNull() == null) return itemId
 			return "ENCHANTED_BOOK-${itemId.substring("ENCHANTMENT_".length, sep)}-$level"
+		}
+
+		fun alternateEnchantmentId(itemId: String): String? {
+			if (!itemId.startsWith("ENCHANTMENT_")) return null
+			val rest = itemId.removePrefix("ENCHANTMENT_")
+			if (rest.isEmpty()) return null
+			return if (rest.startsWith("ULTIMATE_")) {
+				"ENCHANTMENT_${rest.removePrefix("ULTIMATE_")}"
+			} else {
+				"ENCHANTMENT_ULTIMATE_$rest"
+			}
 		}
 	}
 }
@@ -181,6 +222,8 @@ object ChestProfitLogic {
 	private val COINS_REGEX = Regex("""([\d,]+)\s+Coins""", RegexOption.IGNORE_CASE)
 	private val ESSENCE_REGEX = Regex("""(Wither|Undead|Dragon|Spider|Ice|Gold|Diamond|Crimson)\s+Essence\s+x(\d+)""", RegexOption.IGNORE_CASE)
 	private val SHARD_COUNT_SUFFIX = Regex("""\s+X\d+$""")
+	private val APPLIES_ENCHANT_REGEX = Regex("""Applies the enchantment\s+(.+?)\s+to items\.?""", RegexOption.IGNORE_CASE)
+	private val ENCHANT_NAME_CHARS = Regex("""^[A-Za-z' -]+$""")
 	private val ROMAN_MAP = mapOf(
 		"I" to 1, "II" to 2, "III" to 3, "IV" to 4, "V" to 5,
 		"VI" to 6, "VII" to 7, "VIII" to 8, "IX" to 9, "X" to 10,
@@ -231,16 +274,47 @@ object ChestProfitLogic {
 		return ChestDropEntry(id, "$kind Essence", count, isEssence = true)
 	}
 
-	fun enchantedBookFromLore(formattedLore: List<String>): String? {
-		if (formattedLore.isEmpty()) return null
-		val first = formattedLore[0]
-		val bookLine = if (DungeonRunState.stripFormatting(first).equals("Combinable in Anvil", ignoreCase = true)) {
-			formattedLore.getOrNull(2) ?: formattedLore.getOrNull(1) ?: return null
-		} else {
-			first
+	fun enchantedBookFromItem(formattedHoverName: String, formattedLore: List<String>): Pair<String, String>? {
+		val cleanHover = DungeonRunState.stripFormatting(formattedHoverName)
+		if (cleanHover.startsWith("Enchanted Book (", ignoreCase = true)) {
+			val inside = formattedHoverName.substringAfter("(", "").substringBefore(")", "")
+			enchantedBookMarketId(inside)?.let { id ->
+				return id to DungeonRunState.stripFormatting(inside)
+			}
 		}
-		return enchantedBookMarketId(bookLine)
+		if (formattedLore.isNotEmpty()) {
+			val first = formattedLore[0]
+			val primary = if (DungeonRunState.stripFormatting(first).equals("Combinable in Anvil", ignoreCase = true)) {
+				formattedLore.getOrNull(2) ?: formattedLore.getOrNull(1)
+			} else {
+				first
+			}
+			if (primary != null) {
+				enchantedBookMarketId(primary)?.let { id ->
+					return id to DungeonRunState.stripFormatting(primary)
+				}
+			}
+			val limit = minOf(formattedLore.size, 6)
+			for (i in 0 until limit) {
+				val line = formattedLore[i]
+				val clean = DungeonRunState.stripFormatting(line)
+				if (clean.isEmpty() || clean.equals("Combinable in Anvil", ignoreCase = true)) continue
+				enchantedBookMarketId(line)?.let { id ->
+					return id to clean
+				}
+				val applies = APPLIES_ENCHANT_REGEX.find(clean)?.groupValues?.get(1)
+				if (applies != null) {
+					enchantedBookMarketId(applies)?.let { id ->
+						return id to applies.trim()
+					}
+				}
+			}
+		}
+		return null
 	}
+
+	fun enchantedBookFromLore(formattedLore: List<String>): String? =
+		enchantedBookFromItem("", formattedLore)?.first
 
 	fun enchantedBookMarketId(formattedLine: String): String? {
 		val trimmed = formattedLine.trim()
@@ -249,7 +323,9 @@ object ChestProfitLogic {
 		val parts = clean.split(Regex("\\s+"))
 		if (parts.size < 2) return null
 		val last = parts.last()
-		val level = last.toIntOrNull() ?: ROMAN_MAP[last.uppercase(Locale.ROOT)] ?: return null
+		val level = (last.toIntOrNull() ?: ROMAN_MAP[last.uppercase(Locale.ROOT)])?.takeIf { it in 1..10 } ?: return null
+		val rawName = parts.dropLast(1).joinToString(" ")
+		if (!ENCHANT_NAME_CHARS.matches(rawName)) return null
 		val baseName = parts.dropLast(1).joinToString("_").uppercase(Locale.ROOT).replace(Regex("[^A-Z0-9_]"), "")
 		if (baseName.isEmpty()) return null
 		val isUltimate = (trimmed.startsWith("§9§d§l") || trimmed.startsWith("§d§l") || trimmed.startsWith("§7§l")) &&
@@ -324,11 +400,22 @@ object ChestProfitLogic {
 		rerollThresholdMillions: Int,
 		ctrlDown: Boolean,
 		lastLoreLine: String?,
+	): Boolean = shouldBlockReroll(
+		profit = profit,
+		rerollThresholdMillions = rerollThresholdMillions,
+		ctrlDown = ctrlDown,
+		loreLines = if (lastLoreLine == null) emptyList() else listOf(lastLoreLine),
+	)
+
+	fun shouldBlockReroll(
+		profit: Long,
+		rerollThresholdMillions: Int,
+		ctrlDown: Boolean,
+		loreLines: List<String>,
 	): Boolean {
 		if (rerollThresholdMillions <= 0 || ctrlDown) return false
 		if (profit <= rerollThresholdMillions * 1_000_000L) return false
-		val clean = lastLoreLine?.let(DungeonRunState::stripFormatting) ?: return false
-		return clean == "Click to reroll this chest!"
+		return loreLines.any { DungeonRunState.stripFormatting(it) == "Click to reroll this chest!" }
 	}
 
 	fun formatCoins(value: Long, signed: Boolean = false): String {

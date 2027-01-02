@@ -212,18 +212,60 @@ class MaskTimersTracker {
 
 class ServerTickClock {
 	private var anchorGameTime = -1L
+	private var lastSetTimeGameTime = -1L
 	private var postedTicks = 0L
 	private var pendingSkips = 0L
 	private var ticksSinceLastSetTime = 0
+	private var pingsSinceLastSetTime = 0
+	private var usingPings = false
+	private var sawNegativePing = false
+	private var hasLastPingId = false
+	private var lastPingId = 0
 
 	fun reset() {
 		anchorGameTime = -1L
+		lastSetTimeGameTime = -1L
 		postedTicks = 0L
 		pendingSkips = 0L
 		ticksSinceLastSetTime = 0
+		pingsSinceLastSetTime = 0
+		usingPings = false
+		sawNegativePing = false
+		hasLastPingId = false
+		lastPingId = 0
+	}
+
+	fun onPing(id: Int): Int {
+		if (id == 0) return 0
+		if (id < 0) {
+			sawNegativePing = true
+		} else if (sawNegativePing) {
+			return 0
+		}
+		if (hasLastPingId && id == lastPingId) return 0
+		hasLastPingId = true
+		lastPingId = id
+		if (!usingPings) {
+			usingPings = true
+			anchorGameTime = -1L
+			lastSetTimeGameTime = -1L
+			postedTicks = 0L
+			pendingSkips = 0L
+			ticksSinceLastSetTime = 0
+			pingsSinceLastSetTime = 1
+			return 1
+		}
+		pingsSinceLastSetTime++
+		if (pendingSkips > 0L) {
+			pendingSkips--
+			return 0
+		}
+		if (anchorGameTime >= 0L) postedTicks++
+		return 1
 	}
 
 	fun onClientTick(): Int {
+		if (usingPings) return 0
 		if (pendingSkips > 0L) {
 			pendingSkips--
 			return 0
@@ -235,13 +277,60 @@ class ServerTickClock {
 	}
 
 	fun onSetTime(gameTime: Long): Int {
+		if (usingPings) {
+			val pingsInWindow = pingsSinceLastSetTime
+			pingsSinceLastSetTime = 0
+			if (anchorGameTime < 0L) {
+				anchorGameTime = gameTime
+				lastSetTimeGameTime = gameTime
+				postedTicks = 0L
+				pendingSkips = 0L
+				return 0
+			}
+			if (gameTime <= lastSetTimeGameTime) {
+				if (pingsInWindow > 0) {
+					anchorGameTime = -1L
+					lastSetTimeGameTime = -1L
+					postedTicks = 0L
+					pendingSkips = 0L
+				}
+				return 0
+			}
+			lastSetTimeGameTime = gameTime
+			val deficit = (gameTime - anchorGameTime) - postedTicks
+			if (deficit !in -MAX_CORRECTION..MAX_CORRECTION) {
+				anchorGameTime = gameTime
+				postedTicks = 0L
+				pendingSkips = 0L
+				return 0
+			}
+			if (pingsInWindow == 0 && deficit > 0L) {
+				usingPings = false
+				ticksSinceLastSetTime = 0
+				pendingSkips = 0L
+				postedTicks += deficit
+				return deficit.toInt()
+			}
+			if (deficit <= -PING_DEADBAND) {
+				pendingSkips = -deficit
+				return 0
+			}
+			pendingSkips = 0L
+			if (deficit >= PING_DEADBAND) {
+				postedTicks += deficit
+				return deficit.toInt()
+			}
+			return 0
+		}
 		ticksSinceLastSetTime = 0
 		if (anchorGameTime < 0L) {
 			anchorGameTime = gameTime
+			lastSetTimeGameTime = gameTime
 			postedTicks = 0L
 			pendingSkips = 0L
 			return 0
 		}
+		lastSetTimeGameTime = gameTime
 		val deficit = (gameTime - anchorGameTime) - postedTicks
 		if (deficit !in -MAX_CORRECTION..MAX_CORRECTION) {
 			anchorGameTime = gameTime
@@ -264,6 +353,7 @@ class ServerTickClock {
 	companion object {
 		private const val MAX_INTERPOLATED_TICKS = 20
 		private const val MAX_CORRECTION = 100L
+		private const val PING_DEADBAND = 2L
 	}
 }
 

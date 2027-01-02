@@ -32,9 +32,13 @@ object MaskTimersService : HudPanelSource {
 
 	fun isEnabled(): Boolean = state.enabled
 
+	fun resetWorld() {
+		serverClock.reset()
+		reset()
+	}
+
 	fun reset() {
 		tracker.reset()
-		serverClock.reset()
 		equippedHelmet = EquippedMask.NONE
 		activeTitle = null
 		syncEditorStub()
@@ -57,6 +61,11 @@ object MaskTimersService : HudPanelSource {
 		if (state.bool(MaskTimersModule.ANNOUNCE_PROC)) {
 			mc.connection?.sendCommand("pc ${kind.partyMessage}")
 		}
+	}
+
+	fun onServerPing(id: Int) {
+		val ticks = serverClock.onPing(id)
+		advanceServerTicks(ticks)
 	}
 
 	fun onSetTime(packet: ClientboundSetTimePacket) {

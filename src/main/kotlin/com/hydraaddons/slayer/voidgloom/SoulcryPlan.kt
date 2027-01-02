@@ -7,6 +7,7 @@ data class SoulcryTiming(val toKatana: IntRange, val useTicks: IntRange, val bac
 
 class SoulcryPlan(
 	private val tickSample: (IntRange) -> Int = { it.random() },
+	retryUnconfirmed: Boolean = false,
 	private val sample: (IntRange) -> Int = ::gaussian,
 ) {
 	private enum class Stage { READY, SELECT, USE, RETURN }
@@ -15,8 +16,9 @@ class SoulcryPlan(
 	private var bow = -1
 	private var katana = -1
 	private var deadline = 0L
+	private var useSince = 0L
 	private var ticks = 0
-	val timer = SoulcryTimer()
+	val timer = SoulcryTimer(retryUnconfirmed)
 
 	val borrowedKatana: Boolean get() = bow >= 0 && (stage == Stage.USE || stage == Stage.RETURN)
 
@@ -29,6 +31,16 @@ class SoulcryPlan(
 		stage = Stage.READY
 		bow = -1
 		katana = -1
+		useSince = 0L
+	}
+
+	fun keepKatana() {
+		if (bow < 0) return
+		when (stage) {
+			Stage.USE -> bow = -1
+			Stage.RETURN -> cancel()
+			else -> {}
+		}
 	}
 
 	fun returnIfDue(
@@ -56,6 +68,20 @@ class SoulcryPlan(
 		weaponAt: (Int) -> SlayerSwapWeapon?,
 		select: (SlayerSwapRequest) -> Boolean,
 		use: () -> Unit,
+	): Boolean = stepChecked(now, slot, timing, attacking, true, weaponAt, select) {
+		use()
+		true
+	}
+
+	fun stepChecked(
+		now: Long,
+		slot: Int,
+		timing: SoulcryTiming,
+		attacking: Boolean,
+		canUse: Boolean,
+		weaponAt: (Int) -> SlayerSwapWeapon?,
+		select: (SlayerSwapRequest) -> Boolean,
+		use: () -> Boolean,
 	): Boolean {
 		if (!attacking && (stage == Stage.READY || stage == Stage.SELECT)) return abort()
 		if (stage == Stage.READY && !begin(slot, now, timing, weaponAt)) return false
@@ -65,6 +91,7 @@ class SoulcryPlan(
 			katana = SlayerSwapPlan.HOTBAR.firstOrNull { weaponAt(it) == SlayerSwapWeapon.ATOMSPLIT } ?: return false
 			if (!select(SlayerSwapRequest(bow, katana, SlayerSwapWeapon.ATOMSPLIT))) return abort()
 			ticks = tickSample(timing.useTicks)
+			useSince = now
 			stage = Stage.USE
 		} else if (slot != katana || weaponAt(slot) != SlayerSwapWeapon.ATOMSPLIT) return abort()
 
@@ -77,20 +104,36 @@ class SoulcryPlan(
 		}
 		val cast = attacking && timer.ready(now)
 		if (cast) {
+			if (!canUse) {
+				if (bow >= 0 && now - useSince >= MAX_BORROW_USE_WAIT_MS) {
+					deadline = now + sample(timing.back)
+					stage = Stage.RETURN
+				}
+				return false
+			}
 			if (ticks-- > 0) return false
-			try {
+			val sent = try {
 				use()
 			} catch (error: Throwable) {
 				cancel()
 				throw error
 			}
-			timer.used(now)
+			if (sent) {
+				timer.used(now)
+			} else {
+				timer.backoff(now)
+			}
+			if (bow >= 0) {
+				deadline = now + sample(timing.back)
+				stage = Stage.RETURN
+			} else cancel()
+			return sent
 		}
 		if (bow >= 0) {
 			deadline = now + sample(timing.back)
 			stage = Stage.RETURN
 		} else cancel()
-		return cast
+		return false
 	}
 
 	private fun begin(slot: Int, now: Long, timing: SoulcryTiming, weaponAt: (Int) -> SlayerSwapWeapon?): Boolean {
@@ -117,6 +160,8 @@ class SoulcryPlan(
 	}
 
 	companion object {
+		private const val MAX_BORROW_USE_WAIT_MS = 400L
+
 		fun gaussian(range: IntRange): Int {
 			if (range.first >= range.last) return range.first.coerceAtLeast(0)
 			var x: Double

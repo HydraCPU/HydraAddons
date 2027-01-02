@@ -37,6 +37,7 @@ object BloodCampModule {
 	const val CLICK_TYPE = "click_type"
 	const val TICK_OFFSET = "tick_offset"
 	const val ROTATION_MODEL = "rotation_model"
+	const val AUTO_ENTER = "auto_enter"
 
 	const val PALETTE_DEFAULT = 0
 	const val PALETTE_CLASSIC = 1
@@ -79,6 +80,7 @@ object BloodCampModule {
 			SettingSpec.Dropdown(CLICK_TYPE, "Click Type", listOf("Left Click", "Right Click"), CLICK_LEFT),
 			SettingSpec.Slider(TICK_OFFSET, "Tick Offset", -5.0, 5.0, 1.0, 1.0, "t"),
 			SettingSpec.Dropdown(ROTATION_MODEL, "Aim Model", listOf("MLP + MDN", "MLP"), 0),
+			SettingSpec.Toggle(AUTO_ENTER, "Auto Enter (300 Score)", false),
 		),
 	)
 }
@@ -154,10 +156,10 @@ class BloodCampMoveTimer {
 		deadlineTick = -1L
 	}
 
-	fun observe(cleanMessage: String, serverTick: Long) {
+	fun observe(cleanMessage: String, serverTick: Long, floorNumber: Int? = null) {
 		if (!armed && isGreeting(cleanMessage)) {
 			armed = true
-			deadlineTick = serverTick + MOVE_DELAY_TICKS
+			deadlineTick = serverTick + moveDelayTicks(floorNumber)
 		}
 	}
 
@@ -171,12 +173,17 @@ class BloodCampMoveTimer {
 	}
 
 	companion object {
-		private const val MOVE_DELAY_TICKS = 400L
+		private val MOVE_DELAY_BY_FLOOR = longArrayOf(480L, 580L, 500L, 500L, 500L, 470L, 470L, 420L)
 		private val GREETING = Regex(
 			"""^\[BOSS] The Watcher: (?:Congratulations, you made it through the Entrance\.|Ah, you've finally arrived\.|Ah, we meet again\.\.\.|So you made it this far\.\.\. interesting\.|You've managed to scratch and claw your way here, eh\?|I'm starting to get tired of seeing you around here\.\.\.|Oh\.\. hello\?|Things feel a little more roomy now, eh\?|Ah, we meet again\. As I foresaw\.\.\.)$"""
 		)
 		const val MOVE_LINE = "Let's see how you can handle this."
 		const val MOVE_CUE = "[BOSS] The Watcher: $MOVE_LINE"
+
+		fun moveDelayTicks(floorNumber: Int?): Long {
+			val index = floorNumber ?: return 420L
+			return MOVE_DELAY_BY_FLOOR.getOrElse(index) { 420L }
+		}
 
 		fun isGreeting(cleanMessage: String): Boolean = GREETING.matches(cleanMessage)
 
@@ -352,6 +359,21 @@ object BloodCampLogic {
 		return -remainingTicks <= max(16, expireAt)
 	}
 
+	fun shouldRenderPrediction(clicked: Boolean, entityRemoved: Boolean): Boolean =
+		!clicked && !entityRemoved
+
+	fun allowsAutoInRoom(inBloodRoom: Boolean, playerCellKnown: Boolean, nearWatcher: Boolean): Boolean {
+		if (inBloodRoom) return true
+		if (playerCellKnown) return false
+		return nearWatcher
+	}
+
+	fun canMatchTriggerKill(clicked: Boolean, entityRemoved: Boolean, remainingTicks: Int, distSq: Double): Boolean =
+		!clicked && distSq <= 6.25 && (entityRemoved || remainingTicks <= 6)
+
+	fun isUserMouseActive(nowMs: Long, lastMouseMoveMs: Long, holdMs: Long = 150L): Boolean =
+		lastMouseMoveMs > 0L && nowMs >= lastMouseMoveMs && (nowMs - lastMouseMoveMs) < holdMs
+
 	fun isBloodNpcPlayer(uuidVersion: Int, invisible: Boolean): Boolean =
 		!invisible && uuidVersion == 2
 
@@ -361,6 +383,286 @@ object BloodCampLogic {
 		entityId: Int,
 		firstWaveMobIds: Set<Int>,
 	): Boolean = !firstWave && moveTimerRemainingTicks <= 0L && entityId !in firstWaveMobIds
+
+	fun isWatcherDoneSpawningMessage(clean: String): Boolean =
+		clean == "[BOSS] The Watcher: That will be enough for now."
+
+	fun isWatcherClearedMessage(clean: String): Boolean =
+		clean == "[BOSS] The Watcher: You have proven yourself. You may pass."
+
+	fun isBloodClearedForAutoEnter(
+		watcherClearedChat: Boolean,
+		watcherDoneSpawning: Boolean,
+		statsBloodDone: Boolean,
+		portalOpen: Boolean,
+		hasActivePredictions: Boolean,
+		hasAliveBloodMob: Boolean,
+	): Boolean {
+		if (watcherClearedChat || statsBloodDone || portalOpen) return true
+		return watcherDoneSpawning && !hasActivePredictions && !hasAliveBloodMob
+	}
+
+	fun inferPortalDirectionFromDoors(
+		bloodCol: Int,
+		bloodRow: Int,
+		doors: List<DoorEdge>,
+	): Pair<Int, Int>? {
+		var fallback: Pair<Int, Int>? = null
+		for (door in doors) {
+			if (door.type == DoorType.MERGED) continue
+			val dir = when {
+				door.horizontal && door.row == bloodRow && door.col == bloodCol -> -1 to 0
+				door.horizontal && door.row == bloodRow && door.col == bloodCol - 1 -> 1 to 0
+				!door.horizontal && door.col == bloodCol && door.row == bloodRow -> 0 to -1
+				!door.horizontal && door.col == bloodCol && door.row == bloodRow - 1 -> 0 to 1
+				else -> null
+			} ?: continue
+			if (door.type == DoorType.BLOOD) return dir
+			if (fallback == null) fallback = dir
+		}
+		return fallback
+	}
+}
+
+data class BloodPortalInfo(
+	val enterX: Double,
+	val enterY: Double,
+	val enterZ: Double,
+	val preEnterX: Double,
+	val preEnterZ: Double,
+	val dirX: Int,
+	val dirZ: Int,
+	val open: Boolean,
+)
+
+enum class BloodAutoEnterPhase {
+	IDLE,
+	PRE_ENTER_BACKING,
+	FACING_PORTAL,
+	ENTERING,
+	CANCELLED_BY_USER,
+}
+
+data class BloodAutoEnterCommand(
+	val forward: Boolean,
+	val backward: Boolean,
+	val left: Boolean,
+	val right: Boolean,
+	val wantYaw: Double?,
+	val wantPitch: Double?,
+	val targetId: Int,
+) {
+	val anyMove: Boolean get() = forward || backward || left || right
+
+	companion object {
+		val EMPTY = BloodAutoEnterCommand(false, false, false, false, null, null, 0)
+	}
+}
+
+class BloodAutoEnterController(private val random: Random = Random()) {
+	var phase: BloodAutoEnterPhase = BloodAutoEnterPhase.IDLE
+		private set
+
+	private var lateralJitter = 0.0
+	private var lookPitchBias = 5.2
+	private var jitterSampled = false
+	private var turnArmed = false
+	private var turnStartAtMs = 0L
+	private var enterGoAtMs = 0L
+	private var enterStartedMs = 0L
+	private var manualPauseUntilMs = 0L
+	private var targetSeq = 1
+
+	fun reset() {
+		phase = BloodAutoEnterPhase.IDLE
+		jitterSampled = false
+		turnArmed = false
+		turnStartAtMs = 0L
+		enterGoAtMs = 0L
+		enterStartedMs = 0L
+		manualPauseUntilMs = 0L
+		targetSeq++
+	}
+
+	fun onUserMoveInput(nowMs: Long) {
+		when (phase) {
+			BloodAutoEnterPhase.ENTERING -> phase = BloodAutoEnterPhase.CANCELLED_BY_USER
+			BloodAutoEnterPhase.PRE_ENTER_BACKING, BloodAutoEnterPhase.FACING_PORTAL -> {
+				manualPauseUntilMs = max(manualPauseUntilMs, nowMs + 350L)
+			}
+			BloodAutoEnterPhase.IDLE, BloodAutoEnterPhase.CANCELLED_BY_USER -> Unit
+		}
+	}
+
+	fun tick(
+		enabled: Boolean,
+		bloodStarted: Boolean,
+		bloodCleared: Boolean,
+		score: Int,
+		portal: BloodPortalInfo?,
+		playerX: Double,
+		playerY: Double,
+		playerZ: Double,
+		playerYaw: Double,
+		nowMs: Long,
+		playerPitch: Double = Double.NaN,
+	): BloodAutoEnterCommand {
+		if (!enabled || portal == null) {
+			if (phase != BloodAutoEnterPhase.CANCELLED_BY_USER) phase = BloodAutoEnterPhase.IDLE
+			return BloodAutoEnterCommand.EMPTY
+		}
+		if (phase == BloodAutoEnterPhase.CANCELLED_BY_USER) return BloodAutoEnterCommand.EMPTY
+
+		val behavior = HumanBehaviorModel.INSTANCE
+		if (!jitterSampled) {
+			jitterSampled = true
+			lateralJitter = (random.nextGaussian() * 0.25).coerceIn(-0.55, 0.55)
+			var sampledPitch = behavior?.samplePortalEndPitchDeg(random)
+				?: (5.2 + random.nextGaussian() * 2.4).coerceIn(0.5, 11.0)
+			if (playerPitch.isFinite() && abs(playerPitch - sampledPitch) < 1.2) {
+				val shift = 1.6 + random.nextDouble() * 1.4
+				sampledPitch = if (playerPitch + shift <= 11.0) {
+					playerPitch + shift
+				} else {
+					(playerPitch - shift).coerceAtLeast(0.5)
+				}
+			}
+			lookPitchBias = sampledPitch.coerceIn(0.5, 11.0)
+			targetSeq++
+		}
+
+		val perpX = -portal.dirZ.toDouble()
+		val perpZ = portal.dirX.toDouble()
+		val targetPreX = portal.preEnterX + perpX * lateralJitter
+		val targetPreZ = portal.preEnterZ + perpZ * lateralJitter
+		val targetEnterX = portal.enterX + perpX * lateralJitter
+		val targetEnterZ = portal.enterZ + perpZ * lateralJitter
+
+		val readyToFacePortal = bloodCleared || portal.open
+		if (!readyToFacePortal) {
+			if (!bloodStarted || score < 300) {
+				phase = BloodAutoEnterPhase.IDLE
+				return BloodAutoEnterCommand.EMPTY
+			}
+			phase = BloodAutoEnterPhase.PRE_ENTER_BACKING
+			if (nowMs < manualPauseUntilMs) return BloodAutoEnterCommand.EMPTY
+			val keys = approachWithoutRetreat(targetPreX, targetPreZ, portal, perpX, perpZ, playerX, playerZ, playerYaw)
+				?: return BloodAutoEnterCommand.EMPTY
+			return BloodAutoEnterCommand(keys.forward, keys.backward, keys.left, keys.right, null, null, targetSeq)
+		}
+
+		if (!turnArmed) {
+			turnArmed = true
+			val turnDelayMs = behavior?.sampleBloodClearTurnReactionMs(random)
+				?: (210.0 + random.nextGaussian() * 75.0).roundToInt().coerceIn(90, 520).toLong()
+			turnStartAtMs = nowMs + turnDelayMs
+		}
+
+		val (rawYaw, _) = AutoGyroMovePlanner.yawPitchTo(
+			eyeX = playerX,
+			eyeY = playerY + 1.62,
+			eyeZ = playerZ,
+			targetX = targetEnterX,
+			targetY = portal.enterY,
+			targetZ = targetEnterZ,
+		)
+		val facePitch = lookPitchBias.coerceIn(0.4, 11.5)
+		val turnReady = nowMs >= turnStartAtMs
+		val aimYaw = if (turnReady) rawYaw else null
+		val aimPitch = if (turnReady) facePitch else null
+
+		if (score < 300) {
+			phase = BloodAutoEnterPhase.FACING_PORTAL
+			if (nowMs < manualPauseUntilMs) return BloodAutoEnterCommand.EMPTY
+			return BloodAutoEnterCommand(false, false, false, false, aimYaw, aimPitch, targetSeq)
+		}
+
+		if (!portal.open) {
+			phase = BloodAutoEnterPhase.FACING_PORTAL
+			if (nowMs < manualPauseUntilMs) return BloodAutoEnterCommand.EMPTY
+			val keys = approachWithoutRetreat(targetPreX, targetPreZ, portal, perpX, perpZ, playerX, playerZ, playerYaw)
+				?: return BloodAutoEnterCommand(false, false, false, false, aimYaw, aimPitch, targetSeq)
+			return BloodAutoEnterCommand(keys.forward, keys.backward, keys.left, keys.right, aimYaw, aimPitch, targetSeq)
+		}
+
+		if (phase != BloodAutoEnterPhase.ENTERING) {
+			val scoreDelayMs = behavior?.sampleScore300ReactionMs(random)
+				?: (300.0 + random.nextGaussian() * 65.0).roundToInt().coerceIn(200, 500).toLong()
+			val goAt = if (phase == BloodAutoEnterPhase.FACING_PORTAL) {
+				nowMs + scoreDelayMs
+			} else {
+				max(turnStartAtMs, nowMs + scoreDelayMs)
+			}
+			phase = BloodAutoEnterPhase.ENTERING
+			enterStartedMs = nowMs
+			enterGoAtMs = goAt
+			targetSeq++
+		}
+
+		if (nowMs - enterStartedMs > 7_000L) {
+			phase = BloodAutoEnterPhase.IDLE
+			return BloodAutoEnterCommand.EMPTY
+		}
+
+		if (nowMs < enterGoAtMs) {
+			return BloodAutoEnterCommand(false, false, false, false, aimYaw, aimPitch, targetSeq)
+		}
+
+		val rawDx = targetEnterX - playerX
+		val rawDz = targetEnterZ - playerZ
+		val alongEnter = rawDx * portal.dirX + rawDz * portal.dirZ
+		var dx = rawDx
+		var dz = rawDz
+		var dist = sqrt(dx * dx + dz * dz)
+		if (dist <= 0.35 || alongEnter <= 0.35) {
+			dx = portal.dirX.toDouble()
+			dz = portal.dirZ.toDouble()
+			dist = 1.0
+		}
+		val (f, b, l, r) = cameraRelativeKeys(dx / dist, dz / dist, playerYaw)
+		return BloodAutoEnterCommand(f, b, l, r, aimYaw, aimPitch, targetSeq)
+	}
+
+	private fun approachWithoutRetreat(
+		targetX: Double,
+		targetZ: Double,
+		portal: BloodPortalInfo,
+		perpX: Double,
+		perpZ: Double,
+		playerX: Double,
+		playerZ: Double,
+		playerYaw: Double,
+	): MoveKeys? {
+		val rawDx = targetX - playerX
+		val rawDz = targetZ - playerZ
+		val along = rawDx * portal.dirX + rawDz * portal.dirZ
+		val lateral = rawDx * perpX + rawDz * perpZ
+		if (along <= 0.35 && abs(lateral) <= 0.85) return null
+		val clampedAlong = max(0.0, along)
+		val moveX = portal.dirX * clampedAlong + perpX * lateral
+		val moveZ = portal.dirZ * clampedAlong + perpZ * lateral
+		val moveDist = sqrt(moveX * moveX + moveZ * moveZ)
+		if (moveDist <= 0.25) return null
+		return cameraRelativeKeys(moveX / moveDist, moveZ / moveDist, playerYaw)
+	}
+
+	private fun cameraRelativeKeys(dirX: Double, dirZ: Double, yawDeg: Double): MoveKeys {
+		val rad = Math.toRadians(yawDeg)
+		val fwdX = -sin(rad)
+		val fwdZ = kotlin.math.cos(rad)
+		val leftX = kotlin.math.cos(rad)
+		val leftZ = sin(rad)
+		val fProj = dirX * fwdX + dirZ * fwdZ
+		val lProj = dirX * leftX + dirZ * leftZ
+		return MoveKeys(
+			forward = fProj > 0.35,
+			backward = fProj < -0.35,
+			left = lProj > 0.35,
+			right = lProj < -0.35,
+		)
+	}
+
+	private data class MoveKeys(val forward: Boolean, val backward: Boolean, val left: Boolean, val right: Boolean)
 }
 
 object BloodCampSkulls {

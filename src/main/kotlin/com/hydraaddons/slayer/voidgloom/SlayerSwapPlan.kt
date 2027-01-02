@@ -16,6 +16,9 @@ data class SlayerSwapTick @JvmOverloads constructor(
 	val delayMs: IntRange,
 	val busy: Boolean = false,
 	val missingOwner: UUID? = null,
+	val predictSwap: Boolean = false,
+	val predictLeadMs: IntRange = 100..220,
+	val hitTelemetry: HitShieldTelemetry = HitShieldTelemetry(),
 )
 
 data class SlayerSwapRequest(val fromSlot: Int, val toSlot: Int, val weapon: SlayerSwapWeapon)
@@ -27,13 +30,16 @@ class SlayerSwapPlan {
 		val startedMs: Long,
 		val waitMs: Int,
 		val delayRange: IntRange,
+		val predicted: Boolean = false,
 	)
 
+	private val predictor = HitShieldPredictor()
 	private var encounter: Long? = null
 	var boss: UUID? = null
 		private set
 	private var phase: VoidgloomPhase? = null
 	private var shieldObserved = false
+	private var predictedDamageSwap = false
 	private var uncertainSince: Long? = null
 	private var previousSlot: Int? = null
 	private var usedKatana = false
@@ -65,6 +71,20 @@ class SlayerSwapPlan {
 	fun update(
 		tick: SlayerSwapTick,
 		chooseDelay: (IntRange) -> Int,
+		weaponAt: (Int) -> SlayerSwapWeapon?,
+	): SlayerSwapRequest? = update(
+		tick = tick,
+		chooseDelay = chooseDelay,
+		choosePredictLead = { HitShieldPredictor.sampleGaussianMs(it) },
+		choosePredictJitter = { HitShieldPredictor.samplePredictJitterMs() },
+		weaponAt = weaponAt,
+	)
+
+	fun update(
+		tick: SlayerSwapTick,
+		chooseDelay: (IntRange) -> Int,
+		choosePredictLead: (IntRange) -> Int,
+		choosePredictJitter: () -> Int,
 		weaponAt: (Int) -> SlayerSwapWeapon?,
 	): SlayerSwapRequest? {
 		if (tick.selectedSlot !in HOTBAR) {
@@ -101,7 +121,33 @@ class SlayerSwapPlan {
 		if (nextPhase != phase) {
 			phase = nextPhase
 			cancelPending()
+			if (nextPhase == VoidgloomPhase.HITS) {
+				predictor.reset()
+				predictedDamageSwap = false
+			}
 			if (canSelect) schedule(tick, hadShield, nextPhase, chooseDelay, weaponAt)
+		}
+		if (nextPhase == VoidgloomPhase.HITS) {
+			val hits = VoidgloomNametag.hitCount(observation.statusText)
+			if (hits != null) {
+				predictor.observe(hits, tick.nowMs)
+				if (tick.predictSwap && !predictedDamageSwap && pending == null && canSelect &&
+					weaponAt(tick.selectedSlot) == SlayerSwapWeapon.TERMINATOR &&
+					tick.predictLeadMs.first in SlayerAutoSwapModule.delayBounds &&
+					tick.predictLeadMs.last in SlayerAutoSwapModule.delayBounds &&
+					predictor.shouldSwapEarly(hits, tick.nowMs, tick.hitTelemetry, tick.predictLeadMs, choosePredictLead)) {
+					predictedDamageSwap = true
+					val jitter = choosePredictJitter().coerceIn(0, 100)
+					pending = Pending(
+						fromSlot = tick.selectedSlot,
+						weapon = SlayerSwapWeapon.ATOMSPLIT,
+						startedMs = tick.nowMs,
+						waitMs = jitter,
+						delayRange = tick.delayMs,
+						predicted = true,
+					)
+				}
+			}
 		}
 		return if (deferSelection) null else readyRequest(tick, weaponAt)
 	}
@@ -121,6 +167,8 @@ class SlayerSwapPlan {
 	private fun discardShield() {
 		uncertainSince = null
 		shieldObserved = false
+		predictedDamageSwap = false
+		predictor.reset()
 		cancelPending()
 	}
 
@@ -152,7 +200,7 @@ class SlayerSwapPlan {
 	private fun readyRequest(tick: SlayerSwapTick, weaponAt: (Int) -> SlayerSwapWeapon?): SlayerSwapRequest? {
 		val queued = pending ?: return null
 		val elapsed = tick.nowMs - queued.startedMs
-		if (queued.fromSlot != tick.selectedSlot || tick.delayMs != queued.delayRange || elapsed < 0) {
+		if (queued.fromSlot != tick.selectedSlot || (!queued.predicted && tick.delayMs != queued.delayRange) || elapsed < 0) {
 			cancelPending()
 			return null
 		}

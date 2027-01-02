@@ -5,6 +5,7 @@ import com.hydraaddons.combat.AutoSprintModule
 import com.hydraaddons.dungeon.ArchitectDraftModule
 import com.hydraaddons.dungeon.AutoCloseChestModule
 import com.hydraaddons.dungeon.AutoGfsModule
+import com.hydraaddons.dungeon.AutoGyroModule
 import com.hydraaddons.dungeon.AutoRequeueModule
 import com.hydraaddons.dungeon.BloodCampModule
 import com.hydraaddons.dungeon.BossbarHealthModule
@@ -17,6 +18,7 @@ import com.hydraaddons.dungeon.DungeonMapModule
 import com.hydraaddons.dungeon.DungeonWaypointsModule
 import com.hydraaddons.dungeon.IHateDoorsModule
 import com.hydraaddons.dungeon.LeapMenuModule
+import com.hydraaddons.dungeon.LividSolverModule
 import com.hydraaddons.dungeon.MageBeamModule
 import com.hydraaddons.dungeon.MaskTimersModule
 import com.hydraaddons.dungeon.PartyHelperModule
@@ -27,6 +29,23 @@ import com.hydraaddons.dungeon.ScoreAlertsModule
 import com.hydraaddons.dungeon.SecretsModule
 import com.hydraaddons.dungeon.StarMobEspModule
 import com.hydraaddons.dungeon.TeammateEspModule
+import com.hydraaddons.dungeon.TerracottaTimerModule
+import com.hydraaddons.dungeon.f7.ArrowAlignModule
+import com.hydraaddons.dungeon.f7.F7TickTimersModule
+import com.hydraaddons.dungeon.f7.F7TitlesModule
+import com.hydraaddons.dungeon.f7.GateHighlightModule
+import com.hydraaddons.dungeon.f7.I4HelperModule
+import com.hydraaddons.dungeon.f7.IHateDioriteModule
+import com.hydraaddons.dungeon.f7.LeapCounterModule
+import com.hydraaddons.dungeon.f7.LightsDeviceModule
+import com.hydraaddons.dungeon.f7.M7RelicsModule
+import com.hydraaddons.dungeon.f7.MaxorsCrystalsModule
+import com.hydraaddons.dungeon.f7.MelodyAlertModule
+import com.hydraaddons.dungeon.f7.SimonSaysModule
+import com.hydraaddons.dungeon.f7.TerminalEspModule
+import com.hydraaddons.dungeon.f7.TerminalSolverModule
+import com.hydraaddons.dungeon.f7.WitherDragonsModule
+import com.hydraaddons.dungeon.f7.WitherEspModule
 import com.hydraaddons.dungeon.puzzles.PuzzleSolversModule
 import com.hydraaddons.general.GyroHelperModule
 import com.hydraaddons.gui.GuiModule
@@ -95,6 +114,25 @@ object ModuleRegistry {
 		RagnarockModule.build(),
 		BossbarHealthModule.build(),
 		MageBeamModule.build(),
+		TerracottaTimerModule.build(),
+		AutoGyroModule.build(),
+		LividSolverModule.build(),
+		F7TickTimersModule.build(),
+		F7TitlesModule.build(),
+		WitherEspModule.build(),
+		MaxorsCrystalsModule.build(),
+		IHateDioriteModule.build(),
+		GateHighlightModule.build(),
+		TerminalEspModule.build(),
+		TerminalSolverModule.build(),
+		MelodyAlertModule.build(),
+		LeapCounterModule.build(),
+		SimonSaysModule.build(),
+		LightsDeviceModule.build(),
+		ArrowAlignModule.build(),
+		I4HelperModule.build(),
+		M7RelicsModule.build(),
+		WitherDragonsModule.build(),
 	)
 	private val states: Map<String, ModuleState> = modules.associate { it.id to ModuleState(it) }
 

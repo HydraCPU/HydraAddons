@@ -3,6 +3,7 @@ package com.hydraaddons.client
 import com.hydraaddons.combat.AutoClickerService
 import com.hydraaddons.dungeon.ArchitectDraftService
 import com.hydraaddons.dungeon.AutoGfsService
+import com.hydraaddons.dungeon.AutoGyroService
 import com.hydraaddons.dungeon.AutoRequeueService
 import com.hydraaddons.dungeon.BloodCampService
 import com.hydraaddons.dungeon.BreakerHelperService
@@ -15,6 +16,7 @@ import com.hydraaddons.dungeon.DungeonMapTabLayer
 import com.hydraaddons.dungeon.DungeonWaypointsService
 import com.hydraaddons.dungeon.IHateDoorsService
 import com.hydraaddons.dungeon.LeapMenuService
+import com.hydraaddons.dungeon.LividSolverService
 import com.hydraaddons.dungeon.MageBeamService
 import com.hydraaddons.dungeon.MaskTimersService
 import com.hydraaddons.dungeon.PartyHelperService
@@ -23,7 +25,11 @@ import com.hydraaddons.dungeon.RoomAlertsService
 import com.hydraaddons.dungeon.RunSplitsService
 import com.hydraaddons.dungeon.ScoreAlertsService
 import com.hydraaddons.dungeon.SecretsService
+import com.hydraaddons.dungeon.TerracottaTimerService
 import com.hydraaddons.dungeon.StarMobEspService
+import com.hydraaddons.dungeon.f7.ArrowAlignService
+import com.hydraaddons.dungeon.f7.F7HubService
+import com.hydraaddons.dungeon.f7.LightsDeviceService
 import com.hydraaddons.dungeon.puzzles.PuzzleSolversService
 import com.hydraaddons.gui.GuiController
 import com.hydraaddons.gui.HudAlertSource
@@ -52,17 +58,25 @@ import org.slf4j.LoggerFactory
 
 object HydraAddonsClient : ClientModInitializer, MenuLifecycle {
 	override fun onMenuOpened() {
+		VanillaClickController.clear()
 		AutoClickerService.stop()
 		SlayerAutoSwapService.cancelPending()
 		BeaconAssistService.cancelPending()
 		BloodCampService.cancelAuto()
+		AutoGyroService.cancelPending()
+		ArrowAlignService.cancelTrigger()
+		LightsDeviceService.cancelTrigger()
 	}
 
 	override fun onFocusLost() {
+		VanillaClickController.clear()
 		AutoClickerService.stop()
 		SlayerAutoSwapService.cancelPending()
 		BeaconAssistService.cancelPending()
 		BloodCampService.cancelAuto()
+		AutoGyroService.cancelPending()
+		ArrowAlignService.cancelTrigger()
+		LightsDeviceService.cancelTrigger()
 	}
 
 	override fun onInitializeClient() {
@@ -73,42 +87,34 @@ object HydraAddonsClient : ClientModInitializer, MenuLifecycle {
 				ScoreAlertsService.current(now),
 			)
 		}
-		var lastInfo: HudPanel? = null
-		var lastStage: HudPanel? = null
-		var lastDungeon: HudPanel? = null
-		var lastMasks: HudPanel? = null
-		var lastChestProfit: HudPanel? = null
-		var lastBloodCamp: HudPanel? = null
-		var lastSecrets: HudPanel? = null
-		var lastRunSplits: HudPanel? = null
+		val panelSources = listOf(
+			SlayerInfoService,
+			StageInfoService,
+			DungeonMapService,
+			MaskTimersService,
+			ChestProfitService,
+			BloodCampService,
+			SecretsService,
+			RunSplitsService,
+		) + F7HubService.panelSources()
+		val lastPanels = arrayOfNulls<HudPanel>(panelSources.size)
 		var cachedPanels = HudPanel(false, """{"panels":[]}""")
 		val panels = object : HudPanelSource {
 			override val panel: HudPanel
 				get() {
-					val info = SlayerInfoService.panel
-					val stage = StageInfoService.panel
-					val dungeon = DungeonMapService.panel
-					val masks = MaskTimersService.panel
-					val chestProfit = ChestProfitService.panel
-					val bloodCamp = BloodCampService.panel
-					val secrets = SecretsService.panel
-					val runSplits = RunSplitsService.panel
-					if (info !== lastInfo || stage !== lastStage || dungeon !== lastDungeon || masks !== lastMasks ||
-						chestProfit !== lastChestProfit || bloodCamp !== lastBloodCamp || secrets !== lastSecrets ||
-						runSplits !== lastRunSplits) {
-						lastInfo = info
-						lastStage = stage
-						lastDungeon = dungeon
-						lastMasks = masks
-						lastChestProfit = chestProfit
-						lastBloodCamp = bloodCamp
-						lastSecrets = secrets
-						lastRunSplits = runSplits
-						cachedPanels = HudPanel(
-							info.visible || stage.visible || dungeon.visible || masks.visible ||
-								chestProfit.visible || bloodCamp.visible || secrets.visible || runSplits.visible,
-							"""{"panels":[${info.json},${stage.json},${dungeon.json},${masks.json},${chestProfit.json},${bloodCamp.json},${secrets.json},${runSplits.json}]}""",
-						)
+					var changed = false
+					var anyVisible = false
+					for (i in panelSources.indices) {
+						val cur = panelSources[i].panel
+						if (cur !== lastPanels[i]) {
+							lastPanels[i] = cur
+							changed = true
+						}
+						if (cur.visible) anyVisible = true
+					}
+					if (changed) {
+						val joined = lastPanels.joinToString(",") { it!!.json }
+						cachedPanels = HudPanel(anyVisible, """{"panels":[$joined]}""")
 					}
 					return cachedPanels
 				}
@@ -137,6 +143,10 @@ object HydraAddonsClient : ClientModInitializer, MenuLifecycle {
 			RunSplitsService.tick(mc)
 			PartyHelperService.tick(mc)
 			AutoRequeueService.tick(mc)
+			TerracottaTimerService.tick()
+			AutoGyroService.tick(mc)
+			LividSolverService.tick(mc)
+			F7HubService.tick(mc)
 		}
 		ClientReceiveMessageEvents.GAME.register(SlayerChatPipeline::gameMessage)
 		ClientLifecycleEvents.CLIENT_STOPPING.register { DungeonMapTabLayer.clear() }
@@ -162,7 +172,7 @@ object HydraAddonsClient : ClientModInitializer, MenuLifecycle {
 	private fun resetDungeonServices() {
 		DoorEspService.reset()
 		DungeonWaypointsService.reset()
-		PuzzleSolversService.reset()
+		PuzzleSolversService.resetWorld()
 		StarMobEspService.reset()
 		DoorKeysService.reset()
 		RoomAlertsService.reset()
@@ -171,15 +181,20 @@ object HydraAddonsClient : ClientModInitializer, MenuLifecycle {
 		BreakerHelperService.reset()
 		ChestProfitService.reset()
 		DungeonAbilitiesService.reset()
-		MaskTimersService.reset()
-		BloodCampService.reset()
+		MaskTimersService.resetWorld()
+		BloodCampService.resetWorld()
 		SecretsService.reset()
 		LeapMenuService.reset()
 		ArchitectDraftService.reset()
 		AutoGfsService.reset()
-		RunSplitsService.reset()
+		RunSplitsService.resetWorld()
 		AutoRequeueService.reset()
 		RagnarockService.reset()
 		MageBeamService.reset()
+		TerracottaTimerService.resetWorld()
+		AutoGyroService.reset()
+		VanillaClickController.clear()
+		LividSolverService.resetWorld()
+		F7HubService.resetWorld()
 	}
 }

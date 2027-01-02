@@ -21,7 +21,8 @@ object ScoreAlertsService : HudAlertSource {
 	fun tick(mc: Minecraft) {
 		if (!state.enabled || !DungeonMapService.inDungeon) return
 		val stats = DungeonMapService.stats ?: return
-		val score = DungeonScoreCalculator.calculate(stats, paulEzpz = mapState.bool(DungeonMapModule.PAUL_EZPZ)).total
+		val paul = DungeonMapService.isPaulActive || mapState.bool(DungeonMapModule.PAUL_EZPZ)
+		val score = DungeonScoreCalculator.calculate(stats, paulEzpz = paul).total
 		val milestone = tracker.evaluateScore(
 			score = score,
 			alert270 = state.bool(ScoreAlertsModule.SCORE_270),

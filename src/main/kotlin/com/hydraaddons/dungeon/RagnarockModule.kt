@@ -162,7 +162,7 @@ class RagnarockTracker {
 		if (!RagnarockLogic.isWolfCastSound(soundPath, pitch)) return null
 		if (lastCastMs > 0L && nowMs - lastCastMs < 3_000L) return null
 		val fromChannel = phase == Phase.CHANNELING && lastChannelMs > 0L && nowMs - lastChannelMs <= 6_000L
-		val owned = holdingRagnarock || fromChannel || (nearPlayer && strengthGain > 0)
+		val owned = fromChannel || (holdingRagnarock && nearPlayer)
 		if (!owned) return null
 		phase = Phase.ACTIVE_CAST
 		lastCastMs = nowMs

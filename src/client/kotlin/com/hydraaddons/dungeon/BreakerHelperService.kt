@@ -21,10 +21,11 @@ object BreakerHelperService {
 	}
 
 	fun onStartDestroyBlock(mc: Minecraft, pos: BlockPos): Boolean {
-		if (!state.enabled || !DungeonMapService.inDungeon) return false
+		if (!state.enabled || !DungeonMapService.inDungeon || DungeonMapService.inBoss) return false
 		val player = mc.player ?: return false
 		val level = mc.level ?: return false
-		val itemId = skyBlockItemId(player.mainHandItem.get(DataComponents.CUSTOM_DATA))
+		val held = player.mainHandItem
+		val itemId = skyBlockItemId(held.get(DataComponents.CUSTOM_DATA))
 		if (!BreakerHelperLogic.DUNGEONBREAKER_ID.equals(itemId, ignoreCase = true)) return false
 
 		val blockState = level.getBlockState(pos)
@@ -34,11 +35,17 @@ object BreakerHelperService {
 		} else null
 
 		if (state.bool(BreakerHelperModule.PREVENT_SECRET_MINE) &&
-			BreakerHelperLogic.isSecretProtectedBlock(blockPath, DungeonMapService.inBoss, skullId)) {
+			BreakerHelperLogic.isSecretProtectedBlock(blockPath, false, skullId)) {
 			return true
 		}
 
+		if (!BreakerHelperLogic.consumesCharge(blockPath, false, skullId)) return false
+
 		val now = monotonicMillis()
+		val loreLines = held.get(DataComponents.LORE)?.lines()?.map { it.string }.orEmpty()
+		BreakerHelperLogic.parseItemCharges(loreLines)?.let { reported ->
+			charges.syncFromLore(reported, now)
+		}
 		if (state.bool(BreakerHelperModule.PREVENT_NO_CHARGES) && charges.charges(now) <= 0) {
 			return true
 		}

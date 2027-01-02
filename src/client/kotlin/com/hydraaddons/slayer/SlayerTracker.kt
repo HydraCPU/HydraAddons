@@ -154,7 +154,7 @@ object SlayerTracker {
 			)
 		}
 		val swapUuid = swapCandidates?.selected?.uuid ?: swapCandidates?.missingOwner
-		val stageUuid = stageCandidates?.selected?.uuid ?: stageCandidates?.missingOwner
+		val stageUuid = stageCandidates?.selected?.uuid ?: stageCandidates?.missingOwner ?: StageInfoService.trackedBoss
 		val swapLaser = isLaserActive(swapUuid)
 		val stageLaser = if (stageUuid == swapUuid) swapLaser else isLaserActive(stageUuid)
 		SlayerAutoSwapService.tick(mc, swapEncounter, swapCandidates?.selected, swapCandidates?.missingOwner, swapLaser, minibossUuid)

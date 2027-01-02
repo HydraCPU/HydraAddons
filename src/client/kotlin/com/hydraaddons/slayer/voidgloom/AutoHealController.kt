@@ -137,7 +137,7 @@ class AutoHealController(
 			return false
 		}
 		val useClicked = (mc.options.keyUse as KeyMappingAccessor).hydraaddons_clickCount() > 0
-		val canUse = !player.isHandsBusy && mc.hitResult != null && !useClicked
+		val canUse = !player.isUsingItem && !player.isHandsBusy && mc.hitResult != null && !useClicked
 		val targetSlot = (state.int(Swap.HEAL_SLOT) - 1).coerceIn(0, 8)
 		val now = monotonicMillis()
 		val hasVitality = vitality.hasEnough(now, requiredVitality(inventory, targetSlot))

@@ -8,7 +8,11 @@ import com.hydraaddons.module.ModuleState
 import com.hydraaddons.slayer.SlayerBossScope
 import com.hydraaddons.slayer.voidgloom.SlayerAutoSwapModule as Swap
 import net.minecraft.client.Minecraft
+import net.minecraft.client.player.LocalPlayer
+import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.entity.player.Inventory
+import net.minecraft.world.phys.EntityHitResult
+import net.minecraft.world.phys.Vec3
 import java.util.UUID
 
 class SoulcryController(
@@ -16,7 +20,7 @@ class SoulcryController(
 	private val swaps: SlayerSwapPlan,
 	private val onSlotSelected: (Int) -> Unit = {},
 ) {
-	private val plan = SoulcryPlan()
+	private val plan = SoulcryPlan(retryUnconfirmed = true)
 	private val attack = SoulcryAttack()
 	private val targetWindow = SoulcryTarget()
 	private var encounter: Long? = null
@@ -27,14 +31,28 @@ class SoulcryController(
 	private var expectedSlot = -1
 	private var armed = false
 	private var casting = false
+	private var castSent = false
+	private var castPos: Vec3? = null
 
 	val timer get() = plan.timer
+	val borrowedKatana: Boolean get() = plan.borrowedKatana
 	val trackedBoss: UUID? get() = boss
 	val trackedMiniboss: UUID? get() = minibossTarget
 
 	fun clear() {
 		timer.clear()
+		castPos = null
 		resetFight()
+	}
+
+	fun soundDistanceSq(playerPos: Vec3, x: Double, y: Double, z: Double): Double {
+		val current = playerPos.distanceToSqr(x, y, z)
+		val cast = castPos?.distanceToSqr(x, y, z) ?: return current
+		return minOf(current, cast)
+	}
+
+	fun clearCastPos() {
+		castPos = null
 	}
 
 	private fun resetFight() {
@@ -64,12 +82,15 @@ class SoulcryController(
 		val manual = expectedSlot >= 0 && input.selectedSlot != expectedSlot
 		val canReturn = input.canSelect && !manual
 		val hasMinibossOption = state.bool(Swap.ATOMSPLIT_MINIBOSSES) && miniboss != null
-		if (input.encounter == null && !hasMinibossOption) {
+		val bossScope = allowActions || bossOwned
+		val activeEncounter = if (bossScope) input.encounter else null
+		val activeObservation = if (bossScope) input.observation else null
+		val activeMissingOwner = if (bossScope) input.missingOwner else null
+		if (activeEncounter == null && !hasMinibossOption) {
 			if (canReturn) returnBorrowedKatana(input, inventory, force = true)
 			return resetFight()
 		}
-		val observation = input.observation
-		if (input.encounter == null) {
+		if (activeEncounter == null) {
 			if (boss != null) {
 				if (canReturn) returnBorrowedKatana(input, inventory, force = true)
 				if (!plan.borrowedKatana) plan.cancel()
@@ -78,28 +99,31 @@ class SoulcryController(
 				phase = null
 				encounter = null
 			}
-		} else if (input.encounter != encounter || (observation != null && observation.uuid != boss)) {
+		} else if (activeEncounter != encounter || (activeObservation != null && activeObservation.uuid != boss)) {
 			if (canReturn) returnBorrowedKatana(input, inventory, force = true)
 			plan.cancel()
 			targetWindow.clear()
 			attack.clear()
-			encounter = input.encounter
-			boss = observation?.uuid
+			encounter = activeEncounter
+			boss = activeObservation?.uuid
 			minibossTarget = null
 			phase = null
 			expectedSlot = -1
 		}
-		if (observation?.phase != null && observation.phase != phase) {
-			if (canReturn) returnBorrowedKatana(input, inventory, force = true)
-			plan.cancel()
-			phase = observation.phase
-			attack.clear()
+		if (activeObservation?.phase != null && activeObservation.phase != phase) {
+			if (activeObservation.phase == VoidgloomPhase.DAMAGE && plan.borrowedKatana) {
+				plan.keepKatana()
+			} else {
+				if (canReturn) returnBorrowedKatana(input, inventory, force = true)
+				plan.cancel()
+			}
+			phase = activeObservation.phase
 		}
 		expectedSlot = inventory?.selectedSlot ?: input.selectedSlot
 		if (!input.canSelect || manual) return pause()
 		returnBorrowedKatana(input, inventory, force = false)
-		val bossReady = allowActions && input.encounter != null &&
-			targetWindow.accepts(boss, observation, input.missingOwner, input.nowMs)
+		val bossReady = allowActions && activeEncounter != null &&
+			targetWindow.accepts(boss, activeObservation, activeMissingOwner, input.nowMs)
 		if (bossReady) {
 			minibossTarget = null
 			armed = true
@@ -147,14 +171,26 @@ class SoulcryController(
 		armed = false
 	}
 
-	fun onUse(inventory: Inventory) {
+	fun onUse(player: LocalPlayer) {
 		if (!state.enabled || !state.bool(Swap.AUTO_ATOMSPLIT)) return
+		val inventory = player.inventory
 		if (SlayerSwapHotbar.weaponAt(inventory, inventory.selectedSlot) != SlayerSwapWeapon.ATOMSPLIT) {
 			timer.otherItemUsed()
 			return
 		}
+		castPos = player.position()
 		swaps.katanaUsed()
-		if (!casting) timer.used(monotonicMillis())
+		if (casting) {
+			castSent = true
+		} else {
+			timer.manualUsed(monotonicMillis())
+		}
+	}
+
+	private fun isBlockedUseTarget(mc: Minecraft): Boolean {
+		val hit = mc.hitResult as? EntityHitResult ?: return false
+		val entity = hit.entity
+		return entity is ArmorStand && !entity.isMarker
 	}
 
 	fun beforeAttack(mc: Minecraft): Boolean {
@@ -185,9 +221,9 @@ class SoulcryController(
 			useClicked = useClicked,
 		)
 		if (swaps.waiting && weapon != SlayerSwapWeapon.ATOMSPLIT) return false
-		if (player.isHandsBusy || mc.hitResult == null || useClicked) return false
+		val canUse = !player.isUsingItem && !player.isHandsBusy && mc.hitResult != null && !useClicked && !isBlockedUseTarget(mc)
 		val timing = SoulcryTiming(state.range(Swap.TO_KATANA), state.range(Swap.USE_TICKS), state.range(Swap.BACK))
-		return plan.step(monotonicMillis(), inventory.selectedSlot, timing, attacking,
+		return plan.stepChecked(monotonicMillis(), inventory.selectedSlot, timing, attacking, canUse,
 			{ SlayerSwapHotbar.weaponAt(inventory, it) },
 			{ request ->
 				val applied = SlayerSwapHotbar.apply(inventory, request)
@@ -198,12 +234,14 @@ class SoulcryController(
 				}
 				applied
 			}) {
+			castSent = false
 			casting = true
 			try {
 				(mc as MinecraftInvoker).hydraaddons_use()
 			} finally {
 				casting = false
 			}
+			castSent
 		}
 	}
 }

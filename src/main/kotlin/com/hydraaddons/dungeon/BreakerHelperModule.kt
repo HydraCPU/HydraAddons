@@ -38,6 +38,12 @@ class BreakerChargeTracker(
 		lastRegenAt = -1L
 	}
 
+	fun syncFromLore(reportedCharges: Int, nowMs: Long) {
+		val clamped = reportedCharges.coerceIn(0, maxCharges)
+		currentCharges = clamped
+		lastRegenAt = if (clamped >= maxCharges) -1L else nowMs
+	}
+
 	fun charges(nowMs: Long): Int {
 		regenerate(nowMs)
 		return currentCharges
@@ -78,27 +84,30 @@ class BreakerChargeTracker(
 object BreakerHelperLogic {
 	const val DUNGEONBREAKER_ID = "DUNGEONBREAKER"
 	const val REDSTONE_KEY_UUID = "edb0155f-379c-495a-9879-9b6748b4810e"
+	private val CHARGES_REGEX = Regex("""Charges:\s*(\d+)\s*/\s*\d+""", RegexOption.IGNORE_CASE)
 
 	private val ALWAYS_PROTECTED = setOf(
-		"chest",
-		"trapped_chest",
-		"bedrock",
 		"barrier",
+		"bedrock",
 		"command_block",
 		"repeating_command_block",
 		"chain_command_block",
 		"tnt",
+		"chest",
+		"trapped_chest",
 		"end_portal_frame",
-		"coal_block",
-		"red_terracotta",
-		"infested_chiseled_stone_bricks",
-		"diamond_block",
-		"emerald_block",
-		"gold_block",
-		"iron_block",
-		"quartz_block",
-		"redstone_block",
-		"lapis_block",
+		"end_portal",
+		"sticky_piston",
+		"piston_head",
+		"piston",
+		"moving_piston",
+		"skeleton_skull",
+		"skeleton_wall_skull",
+		"wither_skeleton_skull",
+		"wither_skeleton_wall_skull",
+		"dispenser",
+		"hopper",
+		"dropper",
 	)
 
 	private val CLEAR_ONLY_PROTECTED = setOf(
@@ -106,13 +115,37 @@ object BreakerHelperLogic {
 		"stone_button",
 	)
 
+	private val NON_CONSUMING_BLOCKS = setOf(
+		"obsidian",
+		"air",
+		"cave_air",
+		"void_air",
+	)
+
+	fun parseItemCharges(lore: List<String>): Int? {
+		for (line in lore) {
+			val clean = DungeonRunState.stripFormatting(line)
+			val match = CHARGES_REGEX.find(clean) ?: continue
+			return match.groupValues[1].toIntOrNull()
+		}
+		return null
+	}
+
 	fun isSecretProtectedBlock(blockPath: String, inBoss: Boolean, skullProfileId: String?): Boolean {
+		if (inBoss) return false
 		val key = blockPath.lowercase()
 		if (key in ALWAYS_PROTECTED) return true
-		if (!inBoss && key in CLEAR_ONLY_PROTECTED) return true
+		if (key in CLEAR_ONLY_PROTECTED) return true
 		if (key == "player_head" || key == "player_wall_head") {
 			return !REDSTONE_KEY_UUID.equals(skullProfileId, ignoreCase = true)
 		}
 		return false
+	}
+
+	fun consumesCharge(blockPath: String, inBoss: Boolean, skullProfileId: String?): Boolean {
+		if (inBoss) return false
+		val key = blockPath.lowercase()
+		if (key in NON_CONSUMING_BLOCKS) return false
+		return !isSecretProtectedBlock(key, false, skullProfileId)
 	}
 }

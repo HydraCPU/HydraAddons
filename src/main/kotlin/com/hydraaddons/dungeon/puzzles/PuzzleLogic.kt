@@ -416,7 +416,7 @@ data class WaterBoardTimerLabel(val text: String, val rgb: Int) {
 	companion object {
 		private val ready = WaterBoardTimerLabel("CLICK", 0x55FF55)
 
-		fun isServerTickPing(pingId: Int): Boolean = pingId < 0
+		fun isServerTickPing(pingId: Int): Boolean = pingId != 0
 
 		fun next(times: List<Double>, clicked: Int, waterLeverTick: Long, serverTick: Long): WaterBoardTimerLabel? {
 			if (clicked >= times.size) return null

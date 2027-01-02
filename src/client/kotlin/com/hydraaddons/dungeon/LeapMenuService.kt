@@ -2,42 +2,69 @@ package com.hydraaddons.dungeon
 
 import com.hydraaddons.ModuleRegistry
 import com.hydraaddons.util.monotonicMillis
+import com.mojang.blaze3d.vertex.VertexConsumer
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
+import net.minecraft.client.gui.navigation.ScreenRectangle
+import net.minecraft.client.gui.render.TextureSetup
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.client.input.MouseButtonEvent
+import net.minecraft.client.renderer.RenderPipelines
+import net.minecraft.client.renderer.state.gui.GuiElementRenderState
+import net.minecraft.client.resources.DefaultPlayerSkin
+import net.minecraft.client.resources.sounds.SimpleSoundInstance
 import net.minecraft.network.chat.Component
+import net.minecraft.resources.Identifier
+import net.minecraft.sounds.SoundEvents
 import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.player.Player
 import net.minecraft.world.inventory.ContainerInput
-import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
+import org.joml.Matrix3x2f
 import org.lwjgl.glfw.GLFW
-import kotlin.math.abs
+import kotlin.math.PI
+import kotlin.math.atan2
+import kotlin.math.ceil
+import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.math.sqrt
 
 object LeapMenuService {
-	private data class CardEntry(
-		val teammate: LeapTeammate,
-		val stack: ItemStack,
-		val x: Int,
-		val y: Int,
-		val w: Int,
-		val h: Int,
-	)
+	private const val REF_WIDTH = 960f
+	private const val REF_HEIGHT = 540f
+	private const val GRID_BOX_WIDTH = 128f * 1.3f
+	private const val GRID_BOX_HEIGHT = 80f * 0.8f
+	private const val GRID_PADDING = 14f
+	private const val GRID_HEAD_SIZE = 50
+	private const val WHEEL_OUTER_RADIUS = 130f
+	private const val WHEEL_INNER_RADIUS = WHEEL_OUTER_RADIUS * 0.45f
+	private const val WHEEL_HEAD_SIZE = 32
+	private const val BOX_ALPHA = 190
+	private const val SEPARATOR_ARGB = (40 shl 24) or 0xFFFFFF
 
 	private val state = requireNotNull(ModuleRegistry.state(LeapMenuModule.ID))
 	private var lastDoorOpener: String? = null
 	private var hidePlayersUntilMs = 0L
-	private var cachedCards: List<CardEntry> = emptyList()
+	private val cachedPlayers = arrayOfNulls<LeapTeammate>(4)
+	private var cachedWheelSlots = arrayOfNulls<LeapTeammate>(LeapMenuLogic.WHEEL_SLOTS)
+	private var hoveredWheelIndex: Int? = null
+	private var activeContainerId = -1
+	private var leapClicked = false
 
 	fun isEnabled(): Boolean = state.enabled
 
 	fun reset() {
 		lastDoorOpener = null
 		hidePlayersUntilMs = 0L
-		cachedCards = emptyList()
+		cachedPlayers.fill(null)
+		cachedWheelSlots.fill(null)
+		hoveredWheelIndex = null
+		activeContainerId = -1
+		leapClicked = false
 	}
 
 	fun onChat(mc: Minecraft, content: Component) {
@@ -73,6 +100,11 @@ object LeapMenuService {
 		state.enabled && state.bool(LeapMenuModule.CUSTOM_MENU) && DungeonMapService.inDungeon &&
 			LeapMenuLogic.isLeapTitle(screen.title.string)
 
+	fun isCustomMenuOpen(): Boolean {
+		val screen = Minecraft.getInstance().gui.screen() as? AbstractContainerScreen<*> ?: return false
+		return isCustomMenuActive(screen)
+	}
+
 	fun renderCustomMenu(
 		screen: AbstractContainerScreen<*>,
 		graphics: GuiGraphicsExtractor,
@@ -80,80 +112,61 @@ object LeapMenuService {
 		mouseY: Int,
 	): Boolean {
 		if (!isCustomMenuActive(screen)) {
-			cachedCards = emptyList()
+			cachedPlayers.fill(null)
+			cachedWheelSlots.fill(null)
+			hoveredWheelIndex = null
+			activeContainerId = -1
+			leapClicked = false
 			return false
 		}
 		val mc = Minecraft.getInstance()
-		val cards = buildCards(mc, screen, graphics.guiWidth(), graphics.guiHeight())
-		cachedCards = cards
+		val containerId = screen.menu.containerId
+		if (containerId != activeContainerId) {
+			activeContainerId = containerId
+			leapClicked = false
+		}
+		if (!leapClicked) {
+			refreshPlayers(mc, screen)
+		}
+		graphics.nextStratum()
 
-		graphics.fill(0, 0, graphics.guiWidth(), graphics.guiHeight(), 0x880B0D14.toInt())
-		val title = "Spirit Leap"
-		graphics.centeredText(mc.font, title, graphics.guiWidth() / 2, (graphics.guiHeight() * 0.16f).roundToInt(), 0xFFFFFFFF.toInt())
+		val guiW = mc.window.guiScaledWidth.toFloat().coerceAtLeast(1f)
+		val guiH = mc.window.guiScaledHeight.toFloat().coerceAtLeast(1f)
+		val resScale = min(guiW / REF_WIDTH, guiH / REF_HEIGHT)
+		val resW = guiW / resScale
+		val resH = guiH / resScale
 
-		if (cards.isEmpty()) {
-			graphics.centeredText(mc.font, "§7No teammates found", graphics.guiWidth() / 2, graphics.guiHeight() / 2, 0xFFAAAAAA.toInt())
+		val hasAny = cachedPlayers.any { it != null }
+		if (!hasAny) {
+			graphics.pose().pushMatrix()
+			try {
+				graphics.pose().scale(resScale, resScale)
+				drawScaledCenteredText(mc, graphics, "§4§lNo players found", resW / 2f, resH / 2f, 0xFFFFFFFF.toInt(), 4f)
+			} finally {
+				graphics.pose().popMatrix()
+			}
 			return true
 		}
 
-		val tintDead = state.bool(LeapMenuModule.TINT_DEAD)
-		val highlightCore = state.bool(LeapMenuModule.HIGHLIGHT_CORE)
-		val highlightDoor = state.bool(LeapMenuModule.LAST_DOOR_OPENER)
-		val showKeys = state.bool(LeapMenuModule.LEAP_KEYBINDS)
-
-		for (i in cards.indices) {
-			val card = cards[i]
-			val hovered = mouseX in card.x until (card.x + card.w) && mouseY in card.y until (card.y + card.h)
-			val classRgb = TeammateEspLogic.classRgb(card.teammate.dungeonClass)
-			val bg = when {
-				card.teammate.dead && tintDead -> if (hovered) 0xCC4A1818.toInt() else 0xBB341212.toInt()
-				card.teammate.inCore && highlightCore -> if (hovered) 0xCC1E3A4A.toInt() else 0xBB142834.toInt()
-				card.teammate.lastDoorOpener && highlightDoor -> if (hovered) 0xCC3C3216.toInt() else 0xBB2A2210.toInt()
-				hovered -> 0xDD222736.toInt()
-				else -> 0xCC141822.toInt()
-			}
-			val border = if (hovered) (0xFF shl 24) or classRgb else 0xAA3A4258.toInt()
-			graphics.fill(card.x, card.y, card.x + card.w, card.y + card.h, bg)
-			graphics.fill(card.x, card.y, card.x + 4, card.y + card.h, (0xFF shl 24) or classRgb)
-			graphics.outline(card.x, card.y, card.w, card.h, border)
-
-			val iconX = card.x + 12
-			val iconY = card.y + (card.h - 16) / 2
-			graphics.item(card.stack, iconX, iconY)
-
-			val textX = iconX + 24
-			val nameColor = if (card.teammate.dead && tintDead) 0xFFFF6666.toInt() else 0xFFFFFFFF.toInt()
-			graphics.text(mc.font, card.teammate.name, textX, card.y + 10, nameColor, true)
-			val classLabel = card.teammate.dungeonClass.name.lowercase().replaceFirstChar { it.uppercase() }
-			graphics.text(mc.font, classLabel, textX, card.y + 23, (0xFF shl 24) or classRgb, true)
-
-			val badges = buildString {
-				if (card.teammate.dead) append("§cDEAD ")
-				if (card.teammate.inCore && highlightCore) append("§bCORE ")
-				if (card.teammate.lastDoorOpener && highlightDoor) append("§6DOOR ")
-			}.trim()
-			if (badges.isNotEmpty()) {
-				graphics.text(mc.font, badges, textX, card.y + 35, 0xFFFFFFFF.toInt(), true)
-			}
-			if (showKeys && i < 4) {
-				val keyBadge = "[${i + 1}]"
-				val kw = mc.font.width(keyBadge)
-				graphics.text(mc.font, keyBadge, card.x + card.w - kw - 8, card.y + 10, 0xFF8A94A6.toInt(), true)
-			}
+		val userScale = LeapMenuLogic.menuScaleFactor(state.number(LeapMenuModule.SCALE))
+		if (state.int(LeapMenuModule.RENDER_MODE) == LeapMenuModule.MODE_WHEEL) {
+			renderWheel(mc, graphics, mouseX, mouseY, resScale, resW, resH, userScale)
+		} else {
+			renderGrid(mc, graphics, resScale, resW, resH, userScale)
 		}
 		return true
 	}
 
 	fun onMouseClick(screen: AbstractContainerScreen<*>, event: MouseButtonEvent): Boolean {
 		if (!isCustomMenuActive(screen)) return false
-		val button = event.button()
-		if (state.bool(LeapMenuModule.LEFT_CLICK_ONLY) && button != GLFW.GLFW_MOUSE_BUTTON_LEFT) return true
-		val mx = event.x().roundToInt()
-		val my = event.y().roundToInt()
-		val hit = cachedCards.firstOrNull { mx in it.x until (it.x + it.w) && my in it.y until (it.y + it.h) }
-		if (hit != null) {
-			clickTeammate(Minecraft.getInstance(), screen, hit.teammate)
-		}
+		if (state.bool(LeapMenuModule.LEFT_CLICK_ONLY) && event.button() != GLFW.GLFW_MOUSE_BUTTON_LEFT) return true
+		val mc = Minecraft.getInstance()
+		val idx = if (state.int(LeapMenuModule.RENDER_MODE) == LeapMenuModule.MODE_WHEEL) {
+			hoveredWheelIndex
+		} else {
+			LeapMenuLogic.hoveredQuadrant(mc.mouseHandler.xpos(), mc.mouseHandler.ypos(), mc.window.screenWidth, mc.window.screenHeight)
+		} ?: return true
+		triggerLeap(mc, screen, idx)
 		return true
 	}
 
@@ -162,32 +175,194 @@ object LeapMenuService {
 		val key = event.input()
 		if (key == GLFW.GLFW_KEY_ESCAPE) return false
 		if (!state.bool(LeapMenuModule.LEAP_KEYBINDS)) return false
-		val idx = when (key) {
+		val slot = when (key) {
 			GLFW.GLFW_KEY_1 -> 0
 			GLFW.GLFW_KEY_2 -> 1
 			GLFW.GLFW_KEY_3 -> 2
 			GLFW.GLFW_KEY_4 -> 3
 			else -> return false
 		}
-		val card = cachedCards.getOrNull(idx) ?: return true
-		clickTeammate(Minecraft.getInstance(), screen, card.teammate)
+		val targetIndex = if (state.int(LeapMenuModule.RENDER_MODE) == LeapMenuModule.MODE_WHEEL) {
+			val target = cachedWheelSlots.filterNotNull().filter { !it.isSelf }.getOrNull(slot) ?: return true
+			cachedPlayers.indexOfFirst { it?.name.equals(target.name, ignoreCase = true) }
+		} else {
+			slot
+		}
+		if (targetIndex in cachedPlayers.indices) {
+			triggerLeap(Minecraft.getInstance(), screen, targetIndex)
+		}
 		return true
 	}
 
-	private fun clickTeammate(mc: Minecraft, screen: AbstractContainerScreen<*>, teammate: LeapTeammate) {
+	private fun triggerLeap(mc: Minecraft, screen: AbstractContainerScreen<*>, index: Int) {
+		if (leapClicked) return
+		val teammate = cachedPlayers.getOrNull(index) ?: return
+		if (teammate.dead) {
+			mc.gui.hud.chat.addClientSystemMessage(Component.literal("§d[Hydra] §c${teammate.name} is dead!"))
+			return
+		}
 		val player = mc.player ?: return
+		leapClicked = true
+		activeContainerId = screen.menu.containerId
+		mc.soundManager.play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK.value(), 1.0f, 0.25f))
 		mc.gameMode?.handleContainerInput(screen.menu.containerId, teammate.slotIndex, 0, ContainerInput.PICKUP, player)
 	}
 
-	private fun buildCards(
+	private fun renderGrid(
 		mc: Minecraft,
-		screen: AbstractContainerScreen<*>,
-		guiW: Int,
-		guiH: Int,
-	): List<CardEntry> {
+		graphics: GuiGraphicsExtractor,
+		resScale: Float,
+		resW: Float,
+		resH: Float,
+		userScale: Float,
+	) {
+		val screenW = resW / userScale
+		val screenH = resH / userScale
+		val gridW = GRID_BOX_WIDTH * 2f + GRID_PADDING
+		val gridH = GRID_BOX_HEIGHT * 2f + GRID_PADDING
+		val startX = (screenW - gridW) / 2f
+		val startY = (screenH - gridH) / 2f
+		val offsets = arrayOf(
+			startX to startY,
+			(startX + GRID_BOX_WIDTH + GRID_PADDING) to startY,
+			startX to (startY + GRID_BOX_HEIGHT + GRID_PADDING),
+			(startX + GRID_BOX_WIDTH + GRID_PADDING) to (startY + GRID_BOX_HEIGHT + GRID_PADDING),
+		)
+		val hoveredIdx = LeapMenuLogic.hoveredQuadrant(
+			mc.mouseHandler.xpos(),
+			mc.mouseHandler.ypos(),
+			mc.window.screenWidth,
+			mc.window.screenHeight,
+		)
+		val showDoor = state.bool(LeapMenuModule.LAST_DOOR_OPENER)
+		val tintDead = state.bool(LeapMenuModule.TINT_DEAD)
+		val highlightCore = state.bool(LeapMenuModule.HIGHLIGHT_CORE)
+
+		graphics.pose().pushMatrix()
+		try {
+			graphics.pose().scale(resScale * userScale, resScale * userScale)
+			for (i in cachedPlayers.indices) {
+				val teammate = cachedPlayers[i] ?: continue
+				val (x, y) = offsets[i]
+				val hovered = i == hoveredIdx
+				val bgRgb = LeapMenuLogic.cardBgRgb(teammate, hovered, showDoor, tintDead, highlightCore)
+				drawFloatingRect(graphics, x, y, GRID_BOX_WIDTH, GRID_BOX_HEIGHT, bgRgb, BOX_ALPHA)
+
+				val headX = (x + 10f).toInt()
+				val headY = (y + GRID_BOX_HEIGHT / 2f - GRID_HEAD_SIZE / 2f).toInt()
+				val classArgb = (0xFF shl 24) or LeapMenuLogic.noammClassRgb(teammate.dungeonClass)
+				drawPlayerHead(graphics, headX, headY, GRID_HEAD_SIZE, resolveSkin(mc, teammate.name))
+				drawBorder(graphics, headX, headY, GRID_HEAD_SIZE, GRID_HEAD_SIZE, classArgb)
+
+				val textX = (x + 10f + GRID_HEAD_SIZE + 5f).toInt()
+				val textY = (y + GRID_BOX_HEIGHT / 2f - mc.font.lineHeight).toInt()
+				graphics.text(mc.font, teammate.name, textX, textY + 2, classArgb, true)
+				val status = if (teammate.dead) "§cDEAD" else LeapMenuLogic.classDisplayName(teammate.dungeonClass)
+				graphics.text(mc.font, status, textX, textY + 12, classArgb, true)
+			}
+		} finally {
+			graphics.pose().popMatrix()
+		}
+	}
+
+	private fun renderWheel(
+		mc: Minecraft,
+		graphics: GuiGraphicsExtractor,
+		mouseX: Int,
+		mouseY: Int,
+		resScale: Float,
+		resW: Float,
+		resH: Float,
+		userScale: Float,
+	) {
+		val centerX = resW / userScale / 2f
+		val centerY = resH / userScale / 2f
+		val mx = (mouseX / resScale) / userScale
+		val my = (mouseY / resScale) / userScale
+
+		val showDoor = state.bool(LeapMenuModule.LAST_DOOR_OPENER)
+		val tintDead = state.bool(LeapMenuModule.TINT_DEAD)
+		val highlightCore = state.bool(LeapMenuModule.HIGHLIGHT_CORE)
+
+		hoveredWheelIndex = null
+		val hoveredSlot = LeapMenuLogic.hoveredWheelSlot(mx - centerX, my - centerY)
+		var hoveredPlayer: LeapTeammate? = null
+
+		graphics.pose().pushMatrix()
+		try {
+			graphics.pose().scale(resScale, resScale)
+			graphics.fill(0, 0, ceil(resW).toInt(), ceil(resH).toInt(), (150 shl 24))
+			graphics.pose().scale(userScale, userScale)
+
+			for (i in cachedWheelSlots.indices) {
+				val teammate = cachedWheelSlots[i] ?: continue
+				val playerIndex = if (teammate.isSelf) -1 else cachedPlayers.indexOfFirst { it?.name.equals(teammate.name, ignoreCase = true) }
+				if (!teammate.isSelf && playerIndex < 0) continue
+
+				val hovered = !teammate.isSelf && i == hoveredSlot
+				if (hovered) {
+					hoveredWheelIndex = playerIndex
+					hoveredPlayer = teammate
+				}
+
+				val bgRgb = LeapMenuLogic.cardBgRgb(teammate, hovered, showDoor, tintDead, highlightCore)
+				val angle = -PI / 2.0 + i * LeapMenuLogic.WHEEL_SEGMENT_ANGLE
+				drawAnnularSegment(
+					graphics,
+					centerX,
+					centerY,
+					WHEEL_INNER_RADIUS,
+					WHEEL_OUTER_RADIUS,
+					angle - LeapMenuLogic.WHEEL_SEGMENT_ANGLE / 2.0,
+					angle + LeapMenuLogic.WHEEL_SEGMENT_ANGLE / 2.0,
+					(BOX_ALPHA shl 24) or bgRgb,
+				)
+
+				val midR = (WHEEL_INNER_RADIUS + WHEEL_OUTER_RADIUS) / 2f
+				val headX = (centerX + cos(angle).toFloat() * midR - WHEEL_HEAD_SIZE / 2f).toInt()
+				val headY = (centerY + sin(angle).toFloat() * midR - WHEEL_HEAD_SIZE / 2f - 5f).toInt()
+				val classArgb = (0xFF shl 24) or LeapMenuLogic.noammClassRgb(teammate.dungeonClass)
+				drawPlayerHead(graphics, headX, headY, WHEEL_HEAD_SIZE, resolveSkin(mc, teammate.name))
+				drawBorder(graphics, headX, headY, WHEEL_HEAD_SIZE, WHEEL_HEAD_SIZE, classArgb)
+
+				val label = if (teammate.isSelf) "§7You" else teammate.name
+				drawScaledCenteredText(mc, graphics, label, headX + WHEEL_HEAD_SIZE / 2f, headY + WHEEL_HEAD_SIZE + 3f, classArgb, 0.75f)
+			}
+
+			for (i in 0 until LeapMenuLogic.WHEEL_SLOTS) {
+				val angle = -PI / 2.0 - LeapMenuLogic.WHEEL_SEGMENT_ANGLE / 2.0 + i * LeapMenuLogic.WHEEL_SEGMENT_ANGLE
+				val ca = cos(angle).toFloat()
+				val sa = sin(angle).toFloat()
+				drawLine(
+					graphics,
+					centerX + ca * (WHEEL_INNER_RADIUS - 1f),
+					centerY + sa * (WHEEL_INNER_RADIUS - 1f),
+					centerX + ca * (WHEEL_OUTER_RADIUS + 1f),
+					centerY + sa * (WHEEL_OUTER_RADIUS + 1f),
+					SEPARATOR_ARGB,
+					2f,
+				)
+			}
+
+			hoveredPlayer?.let { tm ->
+				val classArgb = (0xFF shl 24) or LeapMenuLogic.noammClassRgb(tm.dungeonClass)
+				drawScaledCenteredText(mc, graphics, tm.name, centerX, centerY - 9f, classArgb, 1f)
+				val status = if (tm.dead) "§cDEAD" else LeapMenuLogic.classDisplayName(tm.dungeonClass)
+				drawScaledCenteredText(mc, graphics, status, centerX, centerY + 2f, classArgb, 0.8f)
+			}
+		} finally {
+			graphics.pose().popMatrix()
+		}
+	}
+
+	private fun refreshPlayers(mc: Minecraft, screen: AbstractContainerScreen<*>) {
+		cachedPlayers.fill(null)
+		cachedWheelSlots.fill(null)
+
 		val level = mc.level
 		val local = mc.player
-		val selfClass = local?.let { DungeonMapService.playerClass(it.gameProfile.name()) } ?: DungeonClass.UNKNOWN
+		val selfName = local?.gameProfile?.name().orEmpty()
+		val selfClass = if (selfName.isNotEmpty()) DungeonMapService.playerClass(selfName) else DungeonClass.UNKNOWN
 		val liveByName = HashMap<String, Player>()
 		if (level != null) {
 			for (p in level.players()) {
@@ -195,55 +370,166 @@ object LeapMenuService {
 			}
 		}
 
-		val raw = mutableListOf<Pair<LeapTeammate, ItemStack>>()
+		val raw = mutableListOf<LeapTeammate>()
 		val menu = screen.menu
-		val maxSlot = minOf(menu.slots.size, 36)
-		for (slotIdx in 0 until maxSlot) {
+		val containerSlots = (menu.slots.size - 36).coerceAtLeast(0).coerceAtMost(menu.slots.size)
+		val seen = HashSet<String>()
+		for (slotIdx in 0 until containerSlots) {
 			val stack = menu.slots[slotIdx].item
 			if (stack.isEmpty || !stack.`is`(Items.PLAYER_HEAD)) continue
 			val name = LeapMenuLogic.parseHeadPlayerName(stack.hoverName.string) ?: continue
+			if (!seen.add(name.lowercase())) continue
 			val cls = DungeonMapService.playerClass(name)
 			val dead = DungeonMapService.isPlayerDead(name)
 			val live = liveByName[name.lowercase()]
 			val inCore = live != null && DungeonMapService.stats?.floor?.number == 7 &&
-				LeapMenuLogic.isInF7Core(live.x, live.y, live.z)
+				DungeonMapService.inBoss && LeapMenuLogic.isInF7Core(live.x, live.y, live.z)
 			val isDoor = lastDoorOpener?.equals(name, ignoreCase = true) == true
-			raw.add(LeapTeammate(name, cls, dead, slotIdx, inCore, isDoor) to stack)
+			raw.add(LeapTeammate(name, cls, dead, slotIdx, inCore, isDoor, isSelf = false))
 		}
 
-		val stackMap = raw.associate { it.first.name to it.second }
-		val sorted = LeapMenuLogic.sortTeammates(raw.map { it.first }, state.int(LeapMenuModule.SORTING), selfClass).take(4)
-		val scale = (state.number(LeapMenuModule.SCALE) / 100.0).coerceIn(0.4, 1.2)
-		val cardW = (175.0 * scale).roundToInt().coerceAtLeast(110)
-		val cardH = (56.0 * scale).roundToInt().coerceAtLeast(44)
-		val gap = (14.0 * scale).roundToInt().coerceAtLeast(8)
-		val cx = guiW / 2
-		val cy = guiH / 2
-		val wheel = state.int(LeapMenuModule.RENDER_MODE) == LeapMenuModule.MODE_WHEEL
-
-		val out = mutableListOf<CardEntry>()
+		val sortMode = state.int(LeapMenuModule.SORTING)
+		val sorted = LeapMenuLogic.sortTeammates(raw, sortMode, selfClass).take(4)
 		for (i in sorted.indices) {
-			val tm = sorted[i]
-			val (x, y) = if (wheel) {
-				val radiusX = cardW / 2 + gap * 2 + 24
-				val radiusY = cardH / 2 + gap * 2 + 16
-				when (i) {
-					0 -> (cx - cardW / 2) to (cy - radiusY - cardH / 2)
-					1 -> (cx + radiusX - cardW / 2) to (cy - cardH / 2)
-					2 -> (cx - cardW / 2) to (cy + radiusY - cardH / 2)
-					else -> (cx - radiusX - cardW / 2) to (cy - cardH / 2)
-				}
-			} else {
-				val col = i % 2
-				val row = i / 2
-				val totalW = cardW * 2 + gap
-				val totalH = cardH * 2 + gap
-				val startX = cx - totalW / 2
-				val startY = cy - totalH / 2
-				(startX + col * (cardW + gap)) to (startY + row * (cardH + gap))
-			}
-			out.add(CardEntry(tm, stackMap[tm.name] ?: ItemStack(Items.PLAYER_HEAD), x, y, cardW, cardH))
+			cachedPlayers[i] = sorted[i]
 		}
-		return out
+
+		val allForWheel = mutableListOf<LeapTeammate>()
+		allForWheel.addAll(raw)
+		if (selfName.isNotEmpty() && raw.none { it.name.equals(selfName, ignoreCase = true) }) {
+			allForWheel.add(LeapTeammate(selfName, selfClass, dead = false, slotIndex = -1, isSelf = true))
+		}
+		cachedWheelSlots = LeapMenuLogic.buildWheelSlots(allForWheel, sortMode, selfClass)
+	}
+
+	private fun resolveSkin(mc: Minecraft, playerName: String): Identifier {
+		val info = mc.connection?.getPlayerInfo(playerName)
+			?: mc.connection?.onlinePlayers?.firstOrNull { it.profile.name().equals(playerName, ignoreCase = true) }
+		return (info?.skin ?: DefaultPlayerSkin.getDefaultSkin()).body().texturePath()
+	}
+
+	private fun drawFloatingRect(
+		graphics: GuiGraphicsExtractor,
+		x: Float,
+		y: Float,
+		width: Float,
+		height: Float,
+		rgb: Int,
+		alpha: Int,
+	) {
+		val a = (alpha and 0xFF) shl 24
+		val base = a or (rgb and 0xFFFFFF)
+		val light = a or LeapMenuLogic.brighterRgb(rgb)
+		val dark = a or LeapMenuLogic.darkerRgb(rgb)
+		val ix = x.toInt()
+		val iy = y.toInt()
+		val iw = width.toInt()
+		val ih = height.toInt()
+
+		graphics.fill(ix, iy, ix + 1, iy + ih, light)
+		graphics.fill(ix + 1, iy, ix + iw, iy + 1, light)
+		graphics.fill(ix + iw - 1, iy + 1, ix + iw, iy + ih, dark)
+		graphics.fill(ix + 1, iy + ih - 1, ix + iw - 1, iy + ih, dark)
+		graphics.fill(ix + 1, iy + 1, ix + iw - 1, iy + ih - 1, base)
+	}
+
+	private fun drawBorder(graphics: GuiGraphicsExtractor, x: Int, y: Int, w: Int, h: Int, argb: Int) {
+		graphics.fill(x, y, x + w, y + 1, argb)
+		graphics.fill(x, y + h - 1, x + w, y + h, argb)
+		graphics.fill(x, y + 1, x + 1, y + h - 1, argb)
+		graphics.fill(x + w - 1, y + 1, x + w, y + h - 1, argb)
+	}
+
+	private fun drawPlayerHead(graphics: GuiGraphicsExtractor, x: Int, y: Int, size: Int, skin: Identifier) {
+		graphics.blit(RenderPipelines.GUI_TEXTURED, skin, x, y, 8f, 8f, size, size, 8, 8, 64, 64, -1)
+		graphics.blit(RenderPipelines.GUI_TEXTURED, skin, x, y, 40f, 8f, size, size, 8, 8, 64, 64, -1)
+	}
+
+	private fun drawScaledCenteredText(
+		mc: Minecraft,
+		graphics: GuiGraphicsExtractor,
+		text: String,
+		cx: Float,
+		y: Float,
+		argb: Int,
+		scale: Float,
+	) {
+		val width = mc.font.width(text) * scale
+		val x = cx - width / 2f
+		graphics.pose().pushMatrix()
+		try {
+			graphics.pose().translate(x, y)
+			if (scale != 1f) graphics.pose().scale(scale, scale)
+			graphics.text(mc.font, text, 0, 0, argb, true)
+		} finally {
+			graphics.pose().popMatrix()
+		}
+	}
+
+	private fun drawLine(
+		graphics: GuiGraphicsExtractor,
+		x1: Float,
+		y1: Float,
+		x2: Float,
+		y2: Float,
+		argb: Int,
+		thickness: Float,
+	) {
+		val dx = x2 - x1
+		val dy = y2 - y1
+		val distance = sqrt(dx * dx + dy * dy)
+		val angle = atan2(dy, dx)
+		graphics.pose().pushMatrix()
+		try {
+			graphics.pose().translate(x1, y1)
+			graphics.pose().rotate(angle)
+			graphics.pose().translate(0f, -thickness / 2f)
+			graphics.pose().scale(distance, thickness)
+			graphics.fill(0, 0, 1, 1, argb)
+		} finally {
+			graphics.pose().popMatrix()
+		}
+	}
+
+	private fun drawAnnularSegment(
+		graphics: GuiGraphicsExtractor,
+		centerX: Float,
+		centerY: Float,
+		innerRadius: Float,
+		outerRadius: Float,
+		startAngle: Double,
+		endAngle: Double,
+		argb: Int,
+	) {
+		val diameter = ceil(outerRadius * 2f).toInt() + 2
+		val pose = Matrix3x2f(graphics.pose())
+		graphics.guiRenderState.addGuiElement(object : GuiElementRenderState {
+			override fun buildVertices(buffer: VertexConsumer) {
+				val steps = ceil((endAngle - startAngle) * outerRadius / 2.0).toInt().coerceAtLeast(1)
+				val step = (endAngle - startAngle) / steps
+				for (index in 0 until steps) {
+					val a1 = startAngle + index * step
+					val a2 = a1 + step
+					val c1 = cos(a1).toFloat()
+					val s1 = sin(a1).toFloat()
+					val c2 = cos(a2).toFloat()
+					val s2 = sin(a2).toFloat()
+					buffer.addVertexWith2DPose(pose, centerX + c1 * outerRadius, centerY + s1 * outerRadius).setColor(argb)
+					buffer.addVertexWith2DPose(pose, centerX + c1 * innerRadius, centerY + s1 * innerRadius).setColor(argb)
+					buffer.addVertexWith2DPose(pose, centerX + c2 * innerRadius, centerY + s2 * innerRadius).setColor(argb)
+					buffer.addVertexWith2DPose(pose, centerX + c2 * outerRadius, centerY + s2 * outerRadius).setColor(argb)
+				}
+			}
+
+			override fun pipeline() = RenderPipelines.GUI
+			override fun textureSetup() = TextureSetup.noTexture()
+			override fun scissorArea(): ScreenRectangle? = null
+			override fun bounds(): ScreenRectangle = ScreenRectangle(
+				floor(centerX - outerRadius).toInt() - 1,
+				floor(centerY - outerRadius).toInt() - 1,
+				diameter,
+				diameter,
+			).transformMaxBounds(pose)
+		})
 	}
 }

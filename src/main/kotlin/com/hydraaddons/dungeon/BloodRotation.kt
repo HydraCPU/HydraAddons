@@ -16,6 +16,9 @@ import kotlin.math.sqrt
 import kotlin.math.ulp
 
 object MouseQuantizerLogic {
+	fun isScopedSensitivity(firstPerson: Boolean, scoping: Boolean): Boolean =
+		firstPerson && scoping
+
 	fun turnUnitsPerCount(sensitivity: Double, scoped: Boolean): Double {
 		val factor = sensitivity * 0.6f + 0.2f
 		val scale = factor * factor * factor

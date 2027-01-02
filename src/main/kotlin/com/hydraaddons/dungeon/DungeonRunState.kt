@@ -3,18 +3,54 @@ package com.hydraaddons.dungeon
 import kotlin.math.roundToInt
 
 class DungeonRunState {
+	private enum class PuzzleTabStatus {
+		INCOMPLETE,
+		COMPLETED,
+		FAILED,
+	}
+
 	companion object {
 		private val formatting = Regex("§.")
 		private val clearedRegex = Regex("""Cleared:\s*(\d+)%""")
-		private val timeMinSecRegex = Regex("""Time Elapsed:\s*(?:(\d+)h\s*)?(?:(\d+)m\s*)?(\d+)s""")
+		private val timeRegex = Regex("""^(?:Time(?: Elapsed)?|Elapsed):\s*(?:(\d+)h\s*)?(?:(\d+)m\s*)?(?:(\d+)s)?$""")
 		private val secretsCountRegex = Regex("""Secrets Found:\s*(\d+)(?![\d.%])""")
 		private val secretsPctRegex = Regex("""Secrets Found:\s*([\d.]+)%""")
 		private val cryptsRegex = Regex("""Crypts:\s*(\d+)""")
-		private val deathsRegex = Regex("""Deaths:\s*\((\d+)\)""")
+		private val deathsRegex = Regex("""^(?:Team\s+)?Deaths:\s*\(?(\d+)\)?$""")
 		private val completedRoomsRegex = Regex("""Completed Rooms:\s*(\d+)""")
 		private val puzzleCountRegex = Regex("""Puzzles:\s*\((\d+)\)""")
+		private val puzzleLineRegex = Regex("""^(\w+(?: \w+)*|\?\?\?):\s*\[([✖✔✦])](?:\s*\((\w+)\))?$""")
 		private val teamMemberRegex = Regex("""(?:\[\d+]\s*)?(?:\[[^\]]+]\s*)?([A-Za-z0-9_]{2,16})\s+(?:[^(\s]+\s+)*\((Archer|Berserk|Mage|Tank|Healer|DEAD)\b""", RegexOption.IGNORE_CASE)
 		private val actionBarSecretsRegex = Regex("""(\d+)/(\d+)\s+Secrets""")
+		private val deathChatRegex = Regex("""^☠ (?:You were|(\w{1,16})) .+?(?: and became a ghost)?\.$""")
+		private val partyMessageRegex = Regex("""^Party > (?:\[[^]]+] )*(\w+): (.+)$""")
+		private val expectingBloodRegex = Regex("""^\[BOSS] The Watcher: You have proven yourself\. You may pass\.""")
+		private val mimicCharmRegex = Regex("""charm you charmed a mimic and captured (?:\d+ shards from it|its shard)\.""")
+		private val mimicMessages = setOf(
+			"mimic dead",
+			"mimic killed",
+			"mimic slain",
+			"\$skytils-dungeon-score-mimic$",
+			"child destroyed",
+			"mimic obliterated",
+			"mimic exorcised",
+			"mimic destroyed",
+			"mimic annhilated",
+			"breefing killed",
+			"breefing dead",
+		)
+		private val princeMessages = setOf(
+			"prince dead",
+			"prince killed",
+			"prince slain",
+			"\$skytils-dungeon-score-prince$",
+		)
+		private val batMessages = setOf(
+			"bat dead",
+			"bat killed",
+			"bat slain",
+			"\$skytils-dungeon-score-bat$",
+		)
 
 		fun stripFormatting(text: String): String = formatting.replace(text, "").trim()
 
@@ -46,6 +82,11 @@ class DungeonRunState {
 	var hasBloodKey: Boolean = false
 		private set
 
+	private var expectingBloodUpdate = false
+	private var chatDeaths = 0
+	private val batKillers = mutableSetOf<String>()
+	private val puzzleStatuses = linkedMapOf<String, PuzzleTabStatus>()
+
 	fun reset() {
 		inDungeon = false
 		stats = DungeonStats()
@@ -56,42 +97,75 @@ class DungeonRunState {
 		lastActionBarSecretsTotal = -1
 		witherKeys = 0
 		hasBloodKey = false
+		expectingBloodUpdate = false
+		chatDeaths = 0
+		batKillers.clear()
+		puzzleStatuses.clear()
 	}
 
-	fun resetRunOnly() {
-		stats = DungeonStats(floor = stats.floor)
+	fun resetRunOnly(started: Boolean = false) {
+		stats = DungeonStats(floor = stats.floor, hasStarted = started)
 		deadPlayers.clear()
 		lastActionBarSecretsFound = -1
 		lastActionBarSecretsTotal = -1
 		witherKeys = 0
 		hasBloodKey = false
+		expectingBloodUpdate = false
+		chatDeaths = 0
+		batKillers.clear()
+		puzzleStatuses.clear()
 	}
 
 	fun updateScoreboard(rawLines: List<String>) {
 		var detectedFloor: DungeonFloor? = null
 		var cleared = stats.clearedPercent
 		var elapsed = stats.timeSeconds
+		var bloodDone = stats.bloodDone
+		var hasStarted = stats.hasStarted
+		var hasDungeonHint = false
+		var nonDungeonLocation = false
 		for (raw in rawLines) {
 			val line = stripFormatting(raw)
 			if (line.isEmpty()) continue
-			DungeonFloor.parse(line)?.let { detectedFloor = it }
-			clearedRegex.find(line)?.let { cleared = it.groupValues[1].toIntOrNull() ?: cleared }
-			timeMinSecRegex.find(line)?.let { m ->
-				val h = m.groupValues[1].toIntOrNull() ?: 0
-				val min = m.groupValues[2].toIntOrNull() ?: 0
-				val sec = m.groupValues[3].toIntOrNull() ?: 0
-				elapsed = h * 3600 + min * 60 + sec
+			DungeonFloor.parse(line)?.let {
+				detectedFloor = it
+				hasDungeonHint = true
+			}
+			clearedRegex.find(line)?.groupValues?.get(1)?.toIntOrNull()?.let { nextCleared ->
+				if (nextCleared != cleared && expectingBloodUpdate) {
+					bloodDone = true
+				}
+				cleared = nextCleared
+				hasDungeonHint = true
+			}
+			parseElapsedSeconds(line)?.let { parsed ->
+				elapsed = parsed
+				if (parsed > 0) hasStarted = true
+				hasDungeonHint = true
+			}
+			if (line.contains("Dragon", ignoreCase = true) || line.contains("Wither King", ignoreCase = true)) {
+				hasDungeonHint = true
+			}
+			if ((line.contains('⏣') || line.contains('ф')) &&
+				!line.contains("Catacombs", ignoreCase = true) &&
+				!line.contains("Wither", ignoreCase = true)
+			) {
+				nonDungeonLocation = true
 			}
 		}
-		if (detectedFloor == null) {
+		val resolvedFloor = detectedFloor ?: if (inDungeon && (hasDungeonHint || !nonDungeonLocation)) {
+			stats.floor
+		} else {
 			inDungeon = false
 			return
 		}
 		inDungeon = true
 		stats = stats.copy(
-			floor = detectedFloor,
+			floor = resolvedFloor,
+			hasStarted = hasStarted,
 			clearedPercent = cleared.coerceIn(0, 100),
 			timeSeconds = elapsed.coerceAtLeast(0),
+			bloodDone = bloodDone,
 		)
 	}
 
@@ -99,12 +173,11 @@ class DungeonRunState {
 		var secretsFound = stats.secretsFound
 		var secretsPercent = stats.secretsPercent
 		var crypts = stats.crypts
-		var deaths = stats.deaths
+		var deaths = maxOf(stats.deaths, chatDeaths)
 		var completedRooms = stats.completedRooms
 		var totalPuzzles = stats.totalPuzzles
-		var completedPuzzles = 0
-		var failedPuzzles = 0
-		var sawPuzzleLine = false
+		var elapsed = stats.timeSeconds
+		var hasStarted = stats.hasStarted
 		val newDead = mutableSetOf<String>()
 		val newOrder = mutableListOf<String>()
 
@@ -114,18 +187,30 @@ class DungeonRunState {
 			secretsCountRegex.find(line)?.let { secretsFound = it.groupValues[1].toIntOrNull() ?: secretsFound }
 			secretsPctRegex.find(line)?.let { secretsPercent = it.groupValues[1].toDoubleOrNull() ?: secretsPercent }
 			cryptsRegex.find(line)?.let { crypts = it.groupValues[1].toIntOrNull() ?: crypts }
-			deathsRegex.find(line)?.let { deaths = it.groupValues[1].toIntOrNull() ?: deaths }
+			deathsRegex.find(line)?.groupValues?.get(1)?.toIntOrNull()?.let { parsed ->
+				deaths = maxOf(deaths, parsed, chatDeaths)
+			}
 			completedRoomsRegex.find(line)?.let { completedRooms = it.groupValues[1].toIntOrNull() ?: completedRooms }
 			puzzleCountRegex.find(line)?.let { totalPuzzles = it.groupValues[1].toIntOrNull() ?: totalPuzzles }
+			parseElapsedSeconds(line)?.let { parsed ->
+				elapsed = parsed
+				if (parsed > 0) hasStarted = true
+			}
 
-			if (line.contains("[✔]")) {
-				completedPuzzles++
-				sawPuzzleLine = true
-			} else if (line.contains("[✖]")) {
-				failedPuzzles++
-				sawPuzzleLine = true
-			} else if (line.contains("[✦]")) {
-				sawPuzzleLine = true
+			puzzleLineRegex.matchEntire(line)?.let { m ->
+				val name = m.groupValues[1]
+				val symbol = m.groupValues[2]
+				if (name != "???") {
+					val parsed = when (symbol) {
+						"✔" -> PuzzleTabStatus.COMPLETED
+						"✖" -> PuzzleTabStatus.FAILED
+						else -> PuzzleTabStatus.INCOMPLETE
+					}
+					val existing = puzzleStatuses[name]
+					if (existing != PuzzleTabStatus.COMPLETED || parsed == PuzzleTabStatus.FAILED) {
+						puzzleStatuses[name] = parsed
+					}
+				}
 			}
 
 			teamMemberRegex.find(line)?.let { m ->
@@ -140,8 +225,8 @@ class DungeonRunState {
 			}
 		}
 
-		val estimatedTotal = if (secretsFound > 0 && secretsPercent > 0.1) {
-			(secretsFound * 100.0 / secretsPercent).roundToInt()
+		val estimatedTotal = if (secretsFound > 0 && secretsPercent > 0.0) {
+			(secretsFound * 100.0 / secretsPercent).roundToInt().coerceAtLeast(secretsFound)
 		} else {
 			stats.secretsTotalEstimate
 		}
@@ -152,7 +237,12 @@ class DungeonRunState {
 			teamOrder.clear()
 			teamOrder.addAll(newOrder)
 		}
+
+		val completedPuzzles = puzzleStatuses.values.count { it == PuzzleTabStatus.COMPLETED }
+		val failedPuzzles = puzzleStatuses.values.count { it == PuzzleTabStatus.FAILED }
 		stats = stats.copy(
+			hasStarted = hasStarted,
+			timeSeconds = elapsed.coerceAtLeast(0),
 			secretsFound = secretsFound,
 			secretsPercent = secretsPercent,
 			secretsTotalEstimate = estimatedTotal,
@@ -160,8 +250,9 @@ class DungeonRunState {
 			deaths = deaths,
 			completedRooms = completedRooms,
 			totalPuzzles = totalPuzzles,
-			completedPuzzles = if (sawPuzzleLine) completedPuzzles else stats.completedPuzzles,
-			failedPuzzles = if (sawPuzzleLine) failedPuzzles else stats.failedPuzzles,
+			completedPuzzles = completedPuzzles,
+			failedPuzzles = failedPuzzles,
+			trackedPuzzles = puzzleStatuses.size,
 		)
 	}
 
@@ -174,13 +265,24 @@ class DungeonRunState {
 		lastActionBarSecretsTotal = total
 	}
 
-	fun onChat(rawText: String) {
+	fun onChat(rawText: String, selfName: String = "") {
 		val text = stripFormatting(rawText)
 		if (text.isEmpty()) return
 		if (text.startsWith("[NPC] Mort: Here, I found this map")) {
-			resetRunOnly()
+			resetRunOnly(started = true)
 			return
 		}
+		if (expectingBloodRegex.containsMatchIn(text)) {
+			expectingBloodUpdate = true
+		}
+		if (deathChatRegex.matches(text) && !text.contains("reconnected", ignoreCase = true)) {
+			chatDeaths++
+			val nextDeaths = maxOf(stats.deaths, chatDeaths)
+			if (nextDeaths != stats.deaths) {
+				stats = stats.copy(deaths = nextDeaths)
+			}
+		}
+
 		val lower = text.lowercase()
 		if (lower.contains("has obtained wither key!") || lower.endsWith(" has obtained a wither key!") ||
 			lower.contains("a wither key was picked up!")) {
@@ -193,19 +295,42 @@ class DungeonRunState {
 		} else if (lower.contains("the blood door has been opened!")) {
 			hasBloodKey = false
 		}
-		if (text.contains("A Prince falls.", ignoreCase = true)) {
+
+		if (lower == "a prince falls. +1 bonus score" || lower.startsWith("a prince falls.")) {
 			stats = stats.copy(princeKilled = true)
 		}
-		if (text.contains("Mimic Killed", ignoreCase = true) ||
-			text.contains("Mimic Dead", ignoreCase = true) ||
-			text.contains("SKYTILS-DUNGEON-SCORE-MIMIC", ignoreCase = true)) {
+		if (lower == "a bat has been slain. +1 bonus score") {
+			addBatKill(selfName.ifEmpty { "__self__" })
+		}
+		if (!stats.inBoss && stats.floor.hasMimic && mimicCharmRegex.matches(lower)) {
 			stats = stats.copy(mimicKilled = true)
 		}
-		if (text.startsWith("[BOSS] The Watcher:") && (text.contains("You have proven yourself") || text.contains("That will be enough"))) {
-			stats = stats.copy(bloodDone = true)
+
+		partyMessageRegex.matchEntire(text)?.let { match ->
+			val sender = match.groupValues[1]
+			val body = match.groupValues[2].lowercase().trim()
+			val trimmed = body.trimEnd('!', '.')
+			if (body == "blaze done!" || body == "blaze done" || body == "blaze puzzle solved!") {
+				puzzleStatuses["Blaze"] = PuzzleTabStatus.COMPLETED
+				stats = stats.copy(
+					completedPuzzles = puzzleStatuses.values.count { it == PuzzleTabStatus.COMPLETED },
+					failedPuzzles = puzzleStatuses.values.count { it == PuzzleTabStatus.FAILED },
+					trackedPuzzles = puzzleStatuses.size,
+				)
+			}
+			if (trimmed in mimicMessages && stats.floor.hasMimic) {
+				stats = stats.copy(mimicKilled = true)
+			}
+			if (trimmed in princeMessages) {
+				stats = stats.copy(princeKilled = true)
+			}
+			if (trimmed in batMessages) {
+				addBatKill(sender)
+			}
 		}
+
 		if (isBossEntryMessage(stats.floor.number, text)) {
-			stats = stats.copy(inBoss = true, bloodDone = true)
+			stats = stats.copy(inBoss = true, bloodDone = true, hasStarted = true)
 		}
 	}
 
@@ -216,7 +341,26 @@ class DungeonRunState {
 	fun updatePlayerPosition(x: Double, y: Double, z: Double) {
 		if (!inDungeon || stats.inBoss) return
 		if (stats.floor.inBossBounds(x, y, z)) {
-			stats = stats.copy(inBoss = true, bloodDone = true)
+			stats = stats.copy(inBoss = true, bloodDone = true, hasStarted = true)
 		}
+	}
+
+	private fun addBatKill(name: String) {
+		if (batKillers.size >= 5) return
+		if (batKillers.add(name.lowercase())) {
+			stats = stats.copy(batCount = batKillers.size)
+		}
+	}
+
+	private fun parseElapsedSeconds(line: String): Int? {
+		val match = timeRegex.matchEntire(line) ?: return null
+		val hStr = match.groupValues[1]
+		val mStr = match.groupValues[2]
+		val sStr = match.groupValues[3]
+		if (hStr.isEmpty() && mStr.isEmpty() && sStr.isEmpty()) return null
+		val h = hStr.toIntOrNull() ?: 0
+		val m = mStr.toIntOrNull() ?: 0
+		val s = sStr.toIntOrNull() ?: 0
+		return h * 3600 + m * 60 + s
 	}
 }

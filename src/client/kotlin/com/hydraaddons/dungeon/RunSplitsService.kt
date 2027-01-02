@@ -27,12 +27,21 @@ object RunSplitsService : HudPanelSource {
 
 	fun isEnabled(): Boolean = state.enabled
 
+	fun resetWorld() {
+		serverClock.reset()
+		reset()
+	}
+
 	fun reset() {
 		tracker.reset()
-		serverClock.reset()
 		serverTick = 0L
 		printedEnd = false
 		syncEditorStub()
+	}
+
+	fun onServerPing(id: Int) {
+		val ticks = serverClock.onPing(id)
+		if (ticks > 0) serverTick += ticks
 	}
 
 	fun onSetTime(packet: ClientboundSetTimePacket) {
@@ -63,7 +72,8 @@ object RunSplitsService : HudPanelSource {
 		if (ticks > 0) serverTick += ticks
 		if (!DungeonMapService.inDungeon) return
 		val stats = DungeonMapService.stats ?: return
-		val score = DungeonScoreCalculator.calculate(stats, paulEzpz = mapState.bool(DungeonMapModule.PAUL_EZPZ)).total
+		val paul = DungeonMapService.isPaulActive || mapState.bool(DungeonMapModule.PAUL_EZPZ)
+		val score = DungeonScoreCalculator.calculate(stats, paulEzpz = paul).total
 		if (tracker.isStarted && score >= 300) {
 			tracker.onScore300(monotonicMillis(), serverTick)
 		}

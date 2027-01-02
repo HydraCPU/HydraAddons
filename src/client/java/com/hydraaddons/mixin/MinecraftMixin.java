@@ -1,6 +1,8 @@
 package com.hydraaddons.mixin;
 
+import com.hydraaddons.client.VanillaClickController;
 import com.hydraaddons.combat.AutoClickerService;
+import com.hydraaddons.dungeon.AutoGyroService;
 import com.hydraaddons.gui.GuiController;
 import com.hydraaddons.gui.UiErrors;
 import com.hydraaddons.slayer.SlayerTracker;
@@ -16,6 +18,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(Minecraft.class)
 public class MinecraftMixin {
@@ -58,26 +61,10 @@ public class MinecraftMixin {
 	@Inject(method = "handleKeybinds", at = @At(value = "INVOKE",
 		target = "Lnet/minecraft/client/player/LocalPlayer;isUsingItem()Z", ordinal = 0))
 	private void hydraaddons_queueAttack(CallbackInfo callback) {
-		Minecraft mc = (Minecraft) (Object) this;
-		boolean handled = false;
 		try {
-			handled = SlayerAutoSwapService.INSTANCE.beforeAttack(mc);
+			VanillaClickController.INSTANCE.onHandleKeybinds((Minecraft) (Object) this);
 		} catch (RuntimeException | LinkageError error) {
-			UiErrors.report("soulcry attack", error);
-		}
-		if (!handled) {
-			try {
-				handled = BeaconAssistService.INSTANCE.beforeAttack(mc);
-			} catch (RuntimeException | LinkageError error) {
-				UiErrors.report("beacon attack", error);
-			}
-		}
-		if (!handled) {
-			try {
-				AutoClickerService.INSTANCE.queueClick(mc);
-			} catch (RuntimeException | LinkageError error) {
-				UiErrors.report("auto clicker attack", error);
-			}
+			UiErrors.report("vanilla click controller", error);
 		}
 	}
 
@@ -113,6 +100,16 @@ public class MinecraftMixin {
 			UiErrors.report("soulcry item use", error);
 		}
 		return result;
+	}
+
+	@Inject(method = "startAttack", at = @At(value = "INVOKE",
+		target = "Lnet/minecraft/client/player/LocalPlayer;isHandsBusy()Z"))
+	private void hydraaddons_manualGyroAttack(CallbackInfoReturnable<Boolean> callback) {
+		try {
+			AutoGyroService.INSTANCE.onManualLeftClick((Minecraft) (Object) this);
+		} catch (RuntimeException | LinkageError error) {
+			UiErrors.report("manual gyro attack", error);
+		}
 	}
 
 	@ModifyArg(method = "handleKeybinds", at = @At(value = "INVOKE",

@@ -77,6 +77,7 @@ object DungeonMapPanel {
 		liveSnapshot: DungeonSnapshot?,
 		inDungeon: Boolean,
 		screenAllowed: Boolean = true,
+		autoPaul: Boolean = false,
 	): HudPanel {
 		val cheat = state.bool(DungeonMapModule.CHEAT)
 		val preview = state.bool(DungeonMapModule.PREVIEW)
@@ -94,7 +95,10 @@ object DungeonMapPanel {
 		}
 		val visible = state.enabled && screenAllowed && (preview || (inDungeon && liveSnapshot != null && !(hideInBoss && liveSnapshot.stats.inBoss)))
 		val position = state.value(DungeonMapModule.POSITION) as HudPosition
-		val score = DungeonScoreCalculator.calculate(snapshot.stats, paulEzpz = state.bool(DungeonMapModule.PAUL_EZPZ))
+		val score = DungeonScoreCalculator.calculate(
+			snapshot.stats,
+			paulEzpz = autoPaul || state.bool(DungeonMapModule.PAUL_EZPZ),
+		)
 
 		val json = JsonObject().apply {
 			addProperty("id", DungeonMapModule.ID)

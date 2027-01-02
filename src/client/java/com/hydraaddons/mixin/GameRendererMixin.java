@@ -1,6 +1,8 @@
 package com.hydraaddons.mixin;
 
+import com.hydraaddons.dungeon.AutoGyroService;
 import com.hydraaddons.dungeon.BloodCampService;
+import com.hydraaddons.dungeon.f7.F7HubService;
 import com.hydraaddons.gui.UiErrors;
 import com.hydraaddons.slayer.SlayerWorldTracers;
 import net.minecraft.client.DeltaTracker;
@@ -17,10 +19,21 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public class GameRendererMixin {
 	@Inject(method = "renderLevel", at = @At("HEAD"))
 	private void hydraaddons_bloodCampFrame(DeltaTracker deltaTracker, CallbackInfo callback) {
+		Minecraft mc = Minecraft.getInstance();
 		try {
-			BloodCampService.INSTANCE.onFrameRender(Minecraft.getInstance());
+			BloodCampService.INSTANCE.onFrameRender(mc);
 		} catch (RuntimeException | LinkageError error) {
 			UiErrors.report("blood camp frame", error);
+		}
+		try {
+			AutoGyroService.INSTANCE.onFrameRender(mc);
+		} catch (RuntimeException | LinkageError error) {
+			UiErrors.report("auto gyro frame", error);
+		}
+		try {
+			F7HubService.INSTANCE.onFrameRender(mc);
+		} catch (RuntimeException | LinkageError error) {
+			UiErrors.report("f7 frame", error);
 		}
 	}
 

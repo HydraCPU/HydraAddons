@@ -35,6 +35,18 @@
 - **Chest Profit**, **Abilities Keybinds**, **Mask Timers** — подсчёт прибыли сундуков, бинды классовых способностей, таймеры Bonzo/Spirit Mask и Phoenix Pet.
 - **Auto GFS**, **Run Splits**, **Auto Requeue**, **Ragnarock Alerts**, **Bossbar Health**, **Mage Beam** — пополнение расходников, сплиты рана, автоперезапуск с учётом Downtime, алерты каста/отмены Ragnarock, HP боссов в боссбаре и скрытие/настройка Mage Beam.
 
+#### Floor 5 / 6
+
+- **Livid Solver** — определение и подсветка настоящего Livid в F5/M5.
+- **Terracotta Timer**, **Auto Gyro** — таймер пробуждения терракот и автоматизация Gyrokinetic Wand на F6/M6.
+
+#### Floor 7 / M7
+
+- **Tick Timers**, **F7 Titles**, **Wither ESP**, **Maxor's Crystals**, **I Hate Diorite**, **Gate Highlight**, **Leap Counter**, **Melody Alert** — серверные тик-таймеры, титлы, ESP боссов, таймеры кристаллов Maxor, замена диорита, подсветка ворот P3, счётчик липов и прогресс Melody.
+- **Terminal ESP** и **Terminal Solver** — подсветка терминалов и солвер всех терминалов P3 с настраиваемой задержкой первого клика (от 350 мс), очередью кликов и Melody.
+- **Simon Says**, **Lights Device**, **Arrow Align**, **I4 Helper** — солверы девайсов P3: подсветка, блокировка лишних кликов, скрытие ненужных рычагов (с `Unhide on EE2` и `Block Powered Clicks`) и ванильный триггербот.
+- **M7 Relics** и **Wither Dragons** — таймеры, подсветка, трейсеры и приоритет драконов в M7 P5.
+
 ### Slayers → General
 
 В **Visibility** можно по отдельности скрыть или вернуть разделы Zombie, Wolf, Spider, Enderman, Blaze и Vampire. General доступен всегда. Видимость влияет только на меню.
@@ -190,7 +202,7 @@ Keep Party Visible узнаёт состав пати из системных с
 
 ## Установка
 
-Поместите в папку `mods` файл `hydraaddons-1.0.24-beta.jar`, Fabric API и Fabric Language Kotlin.
+Поместите в папку `mods` файл `hydraaddons-1.0.26-beta.jar`, Fabric API и Fabric Language Kotlin.
 
 ## Сборка из исходников
 
@@ -204,7 +216,7 @@ Keep Party Visible узнаёт состав пати из системных с
 gradlew.bat build
 ```
 
-Gradle собирает нативную библиотеку текущей платформы через CMake и упаковывает её в `build/libs/hydraaddons-1.0.24-beta.jar`. На Linux это `libhydraaddons_native.so`, на Windows — `hydraaddons_native.dll`.
+Gradle собирает нативную библиотеку текущей платформы через CMake и упаковывает её в `build/libs/hydraaddons-1.0.26-beta.jar`. На Linux это `libhydraaddons_native.so`, на Windows — `hydraaddons_native.dll`.
 
 Чтобы собрать JAR для обеих систем, передайте путь к библиотеке второй платформы из той же версии исходников. Например, на Linux используйте `./gradlew build -PextraNative=/path/to/hydraaddons_native.dll`.
 

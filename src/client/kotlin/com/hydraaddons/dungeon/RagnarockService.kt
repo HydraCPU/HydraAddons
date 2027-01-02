@@ -51,7 +51,7 @@ object RagnarockService {
 		val dx = packet.x - player.x
 		val dy = packet.y - player.y
 		val dz = packet.z - player.z
-		val nearPlayer = dx * dx + dy * dy + dz * dz <= 36.0
+		val nearPlayer = dx * dx + dy * dy + dz * dz <= 9.0
 		handleWolfSound(mc, player, packet.sound.value().location.path, packet.pitch, nearPlayer)
 	}
 

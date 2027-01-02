@@ -243,7 +243,8 @@ class RunSplitsTracker {
 			clean.startsWith("[BOSS] Storm: Pathetic Maxor, just like expected.") -> "Storm" to "§b"
 			clean.startsWith("[BOSS] Goldor: Who dares trespass into my domain?") -> "Terminals" to "§6"
 			clean.startsWith("The Core entrance is opening!") -> "Goldor" to "§e"
-			clean.startsWith("[BOSS] Necron: Finally, I heard so much about you.") -> "Necron" to "§c"
+			clean.startsWith("[BOSS] Necron: You went further than any human before, congratulations.") ||
+				clean.startsWith("[BOSS] Necron: Finally, I heard so much about you.") -> "Necron" to "§c"
 			isMaster && clean.startsWith("[BOSS] Wither King: You... again?") -> "Dragons" to "§4"
 			else -> null
 		}

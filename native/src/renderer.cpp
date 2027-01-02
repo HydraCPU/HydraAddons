@@ -426,12 +426,17 @@ std::vector<int> extractDungeonMap(const std::string& json, int width, int heigh
 		ImGui::Render();
 
 		auto* atlas = io.Fonts->TexData;
+		const int vertices = draw->VtxBuffer.Size;
+		const int indices = draw->IdxBuffer.Size;
+		if (!atlas || vertices <= 0 || indices <= 0 || indices % 3 != 0) return {};
 		const bool upload = needAtlas || atlas->Status != ImTextureStatus_OK;
 		const int w = upload ? atlas->Width : 0;
 		const int h = upload ? atlas->Height : 0;
+		if (upload && (w <= 0 || h <= 0 || atlas->GetSizeInBytes() <= 0 ||
+			static_cast<size_t>(atlas->GetSizeInBytes()) != static_cast<size_t>(w) * static_cast<size_t>(h) * sizeof(int))) {
+			return {};
+		}
 		static_assert(sizeof(ImDrawVert) == 5 * sizeof(int));
-		const int vertices = draw->VtxBuffer.Size;
-		const int indices = draw->IdxBuffer.Size;
 		std::vector<int> mesh(4 + vertices * 5 + indices + w * h);
 		mesh[0] = w;
 		mesh[1] = h;

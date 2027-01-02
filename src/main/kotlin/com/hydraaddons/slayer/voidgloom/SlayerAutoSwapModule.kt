@@ -8,6 +8,8 @@ import com.hydraaddons.slayer.SlayerSection
 object SlayerAutoSwapModule {
 	const val ID = "slayer_auto_swap"
 	const val DELAY_MS = "delay_ms"
+	const val PREDICT_SWAP = "predict_swap"
+	const val PREDICT_LEAD_MS = "predict_lead_ms"
 	const val OTHER_BOSSES = "other_bosses"
 	const val AUTO_ATOMSPLIT = "auto_atomsplit"
 	const val ATOMSPLIT_MINIBOSSES = "atomsplit_minibosses"
@@ -37,6 +39,8 @@ object SlayerAutoSwapModule {
 		defaultEnabled = false,
 		settings = listOf(
 			SettingSpec.Range(DELAY_MS, "Delay", delayBounds, 0..150, unit = "ms"),
+			SettingSpec.Toggle(PREDICT_SWAP, "Predict Swap", true),
+			SettingSpec.Range(PREDICT_LEAD_MS, "Predict Lead", delayBounds, 100..220, unit = "ms"),
 			SettingSpec.Toggle(OTHER_BOSSES, "Other bosses", false),
 			SettingSpec.Toggle(AUTO_ATOMSPLIT, "Auto Atomsplit", true),
 			SettingSpec.Toggle(ATOMSPLIT_MINIBOSSES, "Minibosses", true),

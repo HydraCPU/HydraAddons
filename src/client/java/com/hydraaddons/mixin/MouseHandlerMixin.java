@@ -1,6 +1,8 @@
 package com.hydraaddons.mixin;
 
 import com.hydraaddons.combat.AutoClickerService;
+import com.hydraaddons.dungeon.AutoGyroService;
+import com.hydraaddons.dungeon.BloodCampService;
 import com.hydraaddons.dungeon.DungeonAbilitiesService;
 import com.hydraaddons.gui.GuiController;
 import com.hydraaddons.gui.UiErrors;
@@ -64,6 +66,12 @@ public class MouseHandlerMixin {
 	@WrapOperation(method = "turnPlayer", at = @At(value = "INVOKE",
 		target = "Lnet/minecraft/client/player/LocalPlayer;turn(DD)V"))
 	private void hydraaddons_beaconAssistTurn(LocalPlayer player, double dx, double dy, Operation<Void> original) {
+		try {
+			BloodCampService.INSTANCE.onUserMouseMove(dx, dy);
+			AutoGyroService.INSTANCE.onUserMouseMove(dx, dy);
+		} catch (RuntimeException | LinkageError error) {
+			UiErrors.report("mouse priority", error);
+		}
 		boolean adjusted = false;
 		try {
 			adjusted = BeaconAssistService.INSTANCE.adjustTurn(player, dx, dy);

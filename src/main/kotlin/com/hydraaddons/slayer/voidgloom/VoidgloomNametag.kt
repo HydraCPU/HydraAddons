@@ -54,6 +54,13 @@ object VoidgloomNametag {
 		}
 	}
 
+	fun hitCount(statusText: String?): Int? {
+		if (statusText.isNullOrBlank()) return null
+		val clean = SlayerNames.stripFormatting(statusText).replace('\u00a0', ' ').trim()
+		val hits = hitCount.matchEntire(clean)?.groupValues?.get(1)?.toIntOrNull()
+		return if (hits != null && hits > 0) hits else null
+	}
+
 	fun formatForLog(raw: String): String = buildString {
 		for (ch in raw.take(160)) {
 			if (ch.code in 0x20..0x7E) append(ch)

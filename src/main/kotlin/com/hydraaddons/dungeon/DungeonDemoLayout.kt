@@ -105,6 +105,7 @@ object DungeonDemoLayout {
 
 		val stats = DungeonStats(
 			floor = DungeonFloor.M5,
+			hasStarted = true,
 			inBoss = false,
 			clearedPercent = 38,
 			timeSeconds = 161,

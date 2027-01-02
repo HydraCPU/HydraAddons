@@ -19,11 +19,12 @@ class VoidgloomCandidates(
 		get() = when {
 			multiple -> null
 			owned != null -> owned
+			lostLabel -> null
 			includeOthers -> foreign
 			else -> null
 		}
 	val selectedOwned: Boolean get() = !multiple && owned != null
-	val missingOwner: UUID? get() = tracked.takeIf { lostLabel && owned == null && (!includeOthers || foreign == null) }
+	val missingOwner: UUID? get() = tracked.takeIf { lostLabel && owned == null }
 
 	fun add(uuid: UUID, target: SlayerTarget, distanceSquared: Double = 0.0) {
 		val observation = if (includeOthers) VoidgloomObservation.any(uuid, target, player)

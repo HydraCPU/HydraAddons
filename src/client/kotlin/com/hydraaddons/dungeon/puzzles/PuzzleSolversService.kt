@@ -6,12 +6,14 @@ import com.hydraaddons.dungeon.DungeonRoomFrameResolver
 import com.hydraaddons.dungeon.DungeonRoomGeometry
 import com.hydraaddons.dungeon.DungeonRunState
 import com.hydraaddons.dungeon.ResolvedRoomFrame
+import com.hydraaddons.dungeon.ServerTickClock
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.core.BlockPos
 import net.minecraft.network.chat.Component
 import net.minecraft.network.protocol.game.ClientboundAddEntityPacket
 import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket
+import net.minecraft.network.protocol.game.ClientboundSetTimePacket
 import java.util.Collections
 import java.util.IdentityHashMap
 import kotlin.math.roundToInt
@@ -33,16 +35,23 @@ object PuzzleSolversService {
 	)
 	private val activeSolvers: MutableSet<ClientPuzzleSolver> = Collections.newSetFromMap(IdentityHashMap())
 
+	private val serverClock = ServerTickClock()
 	private var lastLevel: ClientLevel? = null
 	private var currentRoom: ResolvedRoomFrame? = null
 	private var lastGridX = Int.MIN_VALUE
 	private var lastGridZ = Int.MIN_VALUE
 	private var wasInBoss = false
-	private var receivedServerPing = false
 	var serverTicks: Long = 0L
 		private set
 
 	fun isEnabled(): Boolean = state.enabled
+
+	fun resetWorld() {
+		serverClock.reset()
+		serverTicks = 0L
+		lastLevel = null
+		reset()
+	}
 
 	fun reset() {
 		activeSolvers.clear()
@@ -58,19 +67,17 @@ object PuzzleSolversService {
 		val player = mc.player
 		if (level == null || player == null) {
 			if (currentRoom != null || quizSolver.hasSession || lastLevel != null) {
-				reset()
-				lastLevel = null
-				serverTicks = 0L
-				receivedServerPing = false
+				resetWorld()
 			}
 			return
 		}
 		if (lastLevel !== level) {
 			lastLevel = level
+			serverClock.reset()
 			serverTicks = 0L
-			receivedServerPing = false
 			reset()
 		}
+		advanceServerTicks(mc, serverClock.onClientTick())
 		val inDungeon = DungeonMapService.inDungeon
 		val inBoss = DungeonMapService.inBoss
 		if (!state.enabled || !inDungeon) {
@@ -85,8 +92,6 @@ object PuzzleSolversService {
 		}
 		wasInBoss = inBoss
 		if (inBoss) return
-
-		if (!receivedServerPing) serverTicks++
 
 		val rx = ((player.x - DungeonRoomGeometry.START_X) / DungeonRoomGeometry.ROOM_SIZE.toDouble()).roundToInt().coerceIn(0, 5)
 		val rz = ((player.z - DungeonRoomGeometry.START_Z) / DungeonRoomGeometry.ROOM_SIZE.toDouble()).roundToInt().coerceIn(0, 5)
@@ -142,11 +147,23 @@ object PuzzleSolversService {
 
 	fun onServerPing(mc: Minecraft, pingId: Int) {
 		if (!WaterBoardTimerLabel.isServerTickPing(pingId)) return
-		receivedServerPing = true
-		serverTicks++
-		if (!state.enabled || !DungeonMapService.inDungeon || DungeonMapService.inBoss) return
-		for (solver in solvers) {
-			if (solver.isEnabled(state)) solver.onServerTick(mc, state, serverTicks)
+		advanceServerTicks(mc, serverClock.onPing(pingId))
+	}
+
+	fun onSetTime(mc: Minecraft, packet: ClientboundSetTimePacket) {
+		advanceServerTicks(mc, serverClock.onSetTime(packet.gameTime()))
+	}
+
+	private fun advanceServerTicks(mc: Minecraft, ticks: Int) {
+		if (ticks <= 0) return
+		val notify = state.enabled && DungeonMapService.inDungeon && !DungeonMapService.inBoss
+		repeat(ticks) {
+			serverTicks++
+			if (notify) {
+				for (solver in solvers) {
+					if (solver.isEnabled(state)) solver.onServerTick(mc, state, serverTicks)
+				}
+			}
 		}
 	}
 

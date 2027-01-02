@@ -32,8 +32,11 @@ object PlayerHeadCache {
 			UiErrors.report("Dungeon Map player skin", error)
 			""
 		}
-		heads[key] = Head(path, hex)
-		return hex
+		if (hex.isNotEmpty()) {
+			heads[key] = Head(path, hex)
+			return hex
+		}
+		return previous?.hex.orEmpty()
 	}
 
 	private fun encode(image: NativeImage): String =
